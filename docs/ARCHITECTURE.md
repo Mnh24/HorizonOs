@@ -21,18 +21,19 @@ GPUs, laptops' sleep and battery) and existing Linux apps work from day one.
 ## Crates
 
 ```
-horizon-core      tokens, config, app catalog        (no UI dependencies)
+horizon-core      tokens, config, app catalog + cache (no UI dependencies)
      ▲
 horizon-shell     the desktop UI                     (iced)
 horizon-session   starts compositor, then the shell  (std only)
 ```
 
 - **`horizon-core`** holds everything two components must agree on: the design
-  tokens (`theme`), the user's configuration (`config`) and how installed apps
-  are found, searched and started (`apps`). It is plain Rust with unit tests.
+  tokens (`theme`), the user's configuration (`config`), how installed apps
+  are found, searched and started (`apps`), and the cached list of them
+  (`catalog`). It is plain Rust with unit tests.
 - **`horizon-shell`** follows the Elm architecture that iced uses: one `Shell`
   state, a `Message` enum, an `update` function and views. `view.rs` has one
-  function per surface (`bar`, `dock`, `launcher`, `quick_settings`).
+  function per surface (`taskbar`, `start_menu`, `quick_settings`).
 - **`horizon-session`** is what the login manager runs. It starts the
   compositor, waits for its Wayland socket, starts the shell, restarts the shell
   if it crashes, and ends the session when the compositor exits. The compositor
@@ -84,6 +85,11 @@ architecture is therefore built around touching the disk as little as possible.
 | Stay out of swap | Low memory use; compressed RAM swap (zram) before disk swap |
 | Quiet when the user is busy | Indexing, thumbnails and updates run at idle I/O priority |
 | Tuned system image | HDD detected at install; hard-drive I/O scheduler and mount options; only needed services at boot; login files preloaded in disk order |
+
+The first two rules are in place for the app list. In this development
+container (9 apps) the cache cut the shell's start-up file lookups for apps and
+icons from 249 to 7; the saving grows with the number of installed apps. It has
+not been timed on a real hard drive yet.
 
 Speed is measured, not assumed: a reference machine with a 5400 rpm drive, and
 CI checks on binary size and on how many files the shell opens at start. The

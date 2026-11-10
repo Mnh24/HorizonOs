@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::{env, fs, io};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct App {
     /// The desktop file name without `.desktop`, e.g. `firefox`.
     pub id: String,
@@ -145,11 +148,7 @@ impl App {
 /// The XDG data directories, most important first.
 pub fn data_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    let data_home = env::var_os("XDG_DATA_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")));
-    dirs.extend(data_home);
+    dirs.extend(crate::xdg_dir("XDG_DATA_HOME", ".local/share"));
 
     let data_dirs = env::var("XDG_DATA_DIRS")
         .ok()

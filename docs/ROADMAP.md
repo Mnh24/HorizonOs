@@ -23,7 +23,8 @@ These two shape every milestone below.
 - [x] Design tokens with light, dark and automatic switching
 - [x] Config file with safe load and save
 - [x] App catalog: discover, search and launch installed apps, find their icons
-- [x] Shell preview: bar, dock, launcher, quick settings
+- [x] Shell preview in the Windows-style layout: taskbar, Start menu, quick settings
+- [x] App list cached in one file; first frame drawn from the cache, changes scanned on a background thread
 - [x] Session launcher that supervises compositor and shell
 - [x] Architecture, design system and roadmap documents
 
@@ -31,8 +32,6 @@ These two shape every milestone below.
 
 Goal: log in to "Horizon" on a real machine and use it.
 
-- [ ] Rebuild the shell in the Windows-style layout: bottom taskbar with Start button, search box, pinned apps, system tray and clock; Start menu with search, pinned apps and all apps (replaces the top bar and dock of the M0 preview)
-- [ ] Shell start never waits for the disk: draw the first frame from a small cache of the app list, scan for changes in the background
 - [ ] Verify the interim compositor (`cosmic-comp`) runs standalone with our shell; choose another if not
 - [ ] Shell surfaces as layer-shell surfaces (bar, dock, launcher, quick settings)
 - [ ] Taskbar shows running apps and focuses or starts them
@@ -97,7 +96,7 @@ milestones rather than after them.
 **Rules for all our code (from M1)**
 
 - [ ] Nothing reads the disk on the UI thread after the first frame
-- [ ] Anything found by scanning many files (apps, icons, fonts, settings) is cached in one file and only rescanned when its folders change
+- [ ] Anything found by scanning many files is cached in one file and only rescanned when its folders change (done for apps and their icons; fonts and settings to follow)
 - [ ] One shell process, few helper processes; release builds with link-time optimisation and stripped symbols so there is less to load
 - [ ] No background work that touches the disk while the user is active (indexing, thumbnails and update checks run at idle priority)
 - [ ] Low memory use, so machines with little RAM do not swap to the hard drive

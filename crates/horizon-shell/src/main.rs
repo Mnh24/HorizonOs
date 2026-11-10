@@ -2,8 +2,11 @@
 //!
 //! For now the whole desktop is drawn in one ordinary window ("preview
 //! mode"), so the shell can be developed on any Linux desktop. In a real
-//! session each piece (bar, dock, launcher, quick settings) becomes its own
+//! session each piece (taskbar, Start menu, quick settings) becomes its own
 //! layer-shell surface; the views in `view.rs` are split along those lines.
+//!
+//! Startup never waits for the disk: the first frame is drawn from a small
+//! cache file, and the full scan for apps runs on a background thread.
 
 mod icons;
 mod style;
@@ -15,13 +18,14 @@ use std::time::Duration;
 
 use chrono::{DateTime, Local};
 use horizon_core::apps::{self, App};
+use horizon_core::catalog::Catalog;
 use horizon_core::config::Config;
 use horizon_core::theme::{self, Mode, Palette, Scheme};
 use iced::keyboard::{self, key::Named, Key};
 use iced::widget::{image, operation, svg};
 use iced::{Font, Subscription, Task, Theme};
 
-const SEARCH_ID: &str = "launcher-search";
+const SEARCH_ID: &str = "start-search";
 
 const USAGE: &str = "\
 horizon-shell: the HorizonOS desktop shell (preview mode)
@@ -30,7 +34,7 @@ Usage: horizon-shell [OPTIONS]
 
 Options:
   --mode <auto|light|dark>   Use this theme for this run, without saving it
-  --open <launcher|quick>    Start with a panel already open
+  --open <start|quick>       Start with a panel already open
   -h, --help                 Show this help
 ";
 
@@ -81,7 +85,7 @@ impl Options {
                 }
                 "--open" => {
                     options.open = match value("--open")?.as_str() {
-                        "launcher" => Panel::Launcher,
+                        "start" => Panel::Start,
                         "quick" => Panel::Quick,
                         other => return Err(format!("unknown panel '{other}'")),
                     }
@@ -98,7 +102,7 @@ impl Options {
 enum Panel {
     #[default]
     None,
-    Launcher,
+    Start,
     Quick,
 }
 
@@ -119,6 +123,8 @@ enum AppIcon {
 #[derive(Debug, Clone)]
 enum Message {
     Tick,
+    /// The background scan finished. `None` means the cache was up to date.
+    Scanned(Option<Catalog>),
     Toggle(Panel),
     ClosePanel,
     Query(String),
@@ -140,6 +146,8 @@ struct Shell {
     apps: Vec<App>,
     /// True when no installed apps were found and `apps` is the sample set.
     sample_apps: bool,
+    /// True until the first scan for apps has finished.
+    scanning: bool,
     /// Icon images by app id, for the apps that ship one.
     app_icons: HashMap<String, AppIcon>,
     now: DateTime<Local>,
@@ -176,35 +184,19 @@ impl Shell {
             config_path = None;
         }
 
-        let mut apps = apps::discover(&apps::application_dirs());
-        let sample_apps = apps.is_empty();
-        if sample_apps {
-            apps = sample_apps_catalog();
-        }
-
-        let data_dirs = apps::data_dirs();
-        let app_icons = apps
-            .iter()
-            .filter_map(|app| {
-                let path = apps::find_icon(&app.icon, &data_dirs)?;
-                let is_svg = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"));
-                let icon = if is_svg {
-                    AppIcon::Vector(svg::Handle::from_path(path))
-                } else {
-                    AppIcon::Raster(image::Handle::from_path(path))
-                };
-                Some((app.id.clone(), icon))
-            })
-            .collect();
+        // One small file read; the scan for changes happens off-thread.
+        let cache_path = Catalog::default_cache_path();
+        let cached = cache_path.as_deref().and_then(Catalog::load);
 
         let now = Local::now();
         let scheme = theme::resolve(config.appearance.mode, &config.appearance.schedule, now.time());
-        let shell = Self {
+        let mut shell = Self {
             config,
             config_path,
-            apps,
-            sample_apps,
-            app_icons,
+            apps: Vec::new(),
+            sample_apps: false,
+            scanning: cached.is_none(),
+            app_icons: HashMap::new(),
             now,
             scheme,
             theme: iced_theme(scheme),
@@ -218,8 +210,34 @@ impl Shell {
             brightness: 80.0,
             notice,
         };
-        let task = shell.focus_search();
+        if let Some(catalog) = &cached {
+            shell.set_catalog(catalog);
+        }
+        let task = Task::batch([shell.focus_search(), refresh_catalog(cached, cache_path)]);
         (shell, task)
+    }
+
+    fn set_catalog(&mut self, catalog: &Catalog) {
+        self.sample_apps = catalog.apps.is_empty();
+        self.apps = if self.sample_apps {
+            sample_apps_catalog()
+        } else {
+            catalog.apps.clone()
+        };
+        self.app_icons = catalog
+            .icons
+            .iter()
+            .map(|(id, path)| {
+                let is_svg = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+                let icon = if is_svg {
+                    AppIcon::Vector(svg::Handle::from_path(path))
+                } else {
+                    AppIcon::Raster(image::Handle::from_path(path))
+                };
+                (id.clone(), icon)
+            })
+            .collect();
+        self.selected = 0;
     }
 
     fn palette(&self) -> Palette {
@@ -230,25 +248,30 @@ impl Shell {
         apps::search(&self.apps, &self.query)
     }
 
-    /// The apps shown in the dock: the pinned ones that are installed, or the
-    /// first few apps when none of them are.
-    fn dock_apps(&self) -> Vec<&App> {
+    /// The apps pinned to the taskbar and the Start menu: the configured
+    /// ones that are installed, or the first few apps when none of them are.
+    fn pinned_apps(&self) -> Vec<&App> {
         let pinned: Vec<&App> = self
             .config
-            .dock
+            .taskbar
             .pinned
             .iter()
             .filter_map(|id| self.apps.iter().find(|app| &app.id == id))
             .collect();
         if pinned.is_empty() {
-            self.apps.iter().take(4).collect()
+            self.apps.iter().take(6).collect()
         } else {
             pinned
         }
     }
 
+    /// True while the Start menu is showing search results.
+    fn searching(&self) -> bool {
+        self.panel == Panel::Start && !self.query.trim().is_empty()
+    }
+
     fn focus_search(&self) -> Task<Message> {
-        if self.panel == Panel::Launcher {
+        if self.panel == Panel::Start {
             operation::focus(SEARCH_ID)
         } else {
             Task::none()
@@ -292,6 +315,15 @@ impl Shell {
                 self.now = Local::now();
                 self.refresh_scheme();
             }
+            Message::Scanned(catalog) => {
+                self.scanning = false;
+                match catalog {
+                    Some(catalog) => self.set_catalog(&catalog),
+                    // Nothing changed, but an empty cache still needs the samples.
+                    None if self.apps.is_empty() => self.set_catalog(&Catalog::default()),
+                    None => {}
+                }
+            }
             Message::Toggle(panel) => {
                 let next = if self.panel == panel { Panel::None } else { panel };
                 return self.open(next);
@@ -303,10 +335,11 @@ impl Shell {
             }
             Message::MoveSelection(step) => {
                 let count = self.results().len();
-                if self.panel == Panel::Launcher && count > 0 {
+                if self.searching() && count > 0 {
                     self.selected = (self.selected as isize + step).rem_euclid(count as isize) as usize;
                 }
             }
+            Message::LaunchSelected if !self.searching() => {}
             Message::LaunchSelected => {
                 if let Some(id) = self.results().get(self.selected).map(|app| app.id.clone()) {
                     self.launch(&id);
@@ -352,17 +385,37 @@ impl Shell {
     }
 }
 
-/// Global keys. Ctrl+Space also opens the launcher because, in preview mode,
+/// Global keys. Ctrl+Space also opens the Start menu because, in preview mode,
 /// the host desktop usually keeps the Super key for itself.
 fn shortcut(key: &Key, modifiers: keyboard::Modifiers) -> Option<Message> {
     match key.as_ref() {
-        Key::Named(Named::Super) => Some(Message::Toggle(Panel::Launcher)),
-        Key::Named(Named::Space) if modifiers.control() => Some(Message::Toggle(Panel::Launcher)),
+        Key::Named(Named::Super) => Some(Message::Toggle(Panel::Start)),
+        Key::Named(Named::Space) if modifiers.control() => Some(Message::Toggle(Panel::Start)),
         Key::Named(Named::Escape) => Some(Message::ClosePanel),
         Key::Named(Named::ArrowDown) => Some(Message::MoveSelection(1)),
         Key::Named(Named::ArrowUp) => Some(Message::MoveSelection(-1)),
         _ => None,
     }
+}
+
+/// Checks, on a background thread, whether the cached catalog is still
+/// right, and rescans and re-saves it if not.
+fn refresh_catalog(cached: Option<Catalog>, cache_path: Option<PathBuf>) -> Task<Message> {
+    let (sender, receiver) = iced::futures::channel::oneshot::channel();
+    std::thread::spawn(move || {
+        let data_dirs = apps::data_dirs();
+        let fresh = cached.is_some_and(|catalog| catalog.is_fresh(&data_dirs));
+        let scanned = (!fresh).then(|| {
+            let catalog = Catalog::scan(&data_dirs);
+            if let Some(path) = cache_path {
+                // A cache that cannot be written only costs speed next time.
+                let _ = catalog.save(&path);
+            }
+            catalog
+        });
+        let _ = sender.send(scanned);
+    });
+    Task::perform(receiver, |scanned| Message::Scanned(scanned.ok().flatten()))
 }
 
 fn iced_theme(scheme: Scheme) -> Theme {
@@ -407,8 +460,7 @@ fn sample_apps_catalog() -> Vec<App> {
         name: name.to_string(),
         summary: summary.to_string(),
         exec: id.to_string(),
-        icon: String::new(),
-        keywords: Vec::new(),
+        ..App::default()
     })
     .collect()
 }
@@ -442,12 +494,12 @@ mod tests {
         let none = keyboard::Modifiers::default();
         assert!(matches!(
             shortcut(&Key::Named(Named::Super), none),
-            Some(Message::Toggle(Panel::Launcher))
+            Some(Message::Toggle(Panel::Start))
         ));
         assert!(shortcut(&Key::Named(Named::Space), none).is_none());
         assert!(matches!(
             shortcut(&Key::Named(Named::Space), keyboard::Modifiers::CTRL),
-            Some(Message::Toggle(Panel::Launcher))
+            Some(Message::Toggle(Panel::Start))
         ));
     }
 }

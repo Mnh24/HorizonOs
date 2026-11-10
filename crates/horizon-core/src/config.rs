@@ -3,7 +3,7 @@
 //! Every field has a default, so a missing or partial file is always valid.
 
 use std::path::{Path, PathBuf};
-use std::{env, fs, io};
+use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
 
@@ -13,7 +13,7 @@ use crate::theme::{Mode, Schedule};
 #[serde(default)]
 pub struct Config {
     pub appearance: Appearance,
-    pub dock: Dock,
+    pub taskbar: Taskbar,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -26,12 +26,12 @@ pub struct Appearance {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Dock {
-    /// Desktop entry ids (the file name without `.desktop`), in dock order.
+pub struct Taskbar {
+    /// Desktop entry ids (the file name without `.desktop`), in taskbar order.
     pub pinned: Vec<String>,
 }
 
-impl Default for Dock {
+impl Default for Taskbar {
     fn default() -> Self {
         Self {
             pinned: ["horizon-files", "firefox", "horizon-terminal", "horizon-settings"]
@@ -63,10 +63,7 @@ impl std::error::Error for Error {}
 impl Config {
     /// `$XDG_CONFIG_HOME/horizon/config.toml`, falling back to `~/.config`.
     pub fn default_path() -> Option<PathBuf> {
-        let base = env::var_os("XDG_CONFIG_HOME")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
+        let base = crate::xdg_dir("XDG_CONFIG_HOME", ".config")?;
         Some(base.join("horizon").join("config.toml"))
     }
 
@@ -79,22 +76,17 @@ impl Config {
         }
     }
 
-    /// Writes the config, replacing the old file in one step so that a crash
-    /// can never leave a half-written file behind.
+    /// Writes the config. The old file is replaced in one step.
     pub fn save(&self, path: &Path) -> Result<(), Error> {
         let text = toml::to_string_pretty(self).map_err(Error::Serialize)?;
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir).map_err(Error::Io)?;
-        }
-        let tmp = path.with_extension("toml.tmp");
-        fs::write(&tmp, text).map_err(Error::Io)?;
-        fs::rename(&tmp, path).map_err(Error::Io)
+        crate::write_atomic(path, &text).map_err(Error::Io)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = env::temp_dir().join(format!("horizon-core-{name}-{}", std::process::id()));
@@ -113,7 +105,7 @@ mod tests {
         let config: Config = toml::from_str("[appearance]\nmode = \"dark\"\n").unwrap();
         assert_eq!(config.appearance.mode, Mode::Dark);
         assert_eq!(config.appearance.schedule, Schedule::default());
-        assert_eq!(config.dock, Dock::default());
+        assert_eq!(config.taskbar, Taskbar::default());
     }
 
     #[test]
@@ -122,7 +114,7 @@ mod tests {
         let path = dir.join("nested").join("config.toml");
         let mut config = Config::default();
         config.appearance.mode = Mode::Light;
-        config.dock.pinned = vec!["firefox".into()];
+        config.taskbar.pinned = vec!["firefox".into()];
         config.save(&path).unwrap();
         assert_eq!(Config::load(&path).unwrap(), config);
         fs::remove_dir_all(dir).unwrap();

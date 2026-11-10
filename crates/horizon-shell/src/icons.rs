@@ -19,8 +19,8 @@ icon!(
     r#"<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>"#
 );
 icon!(
-    GRID,
-    r#"<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>"#
+    START,
+    r#"<path d="M2.5 15.5h19"/><path d="M6 15.5a6 6 0 0 1 12 0"/><path d="M7 19.5h10"/>"#
 );
 icon!(
     WIFI,

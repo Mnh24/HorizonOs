@@ -52,9 +52,9 @@ branding.
 windows, `Win+D` shows the desktop, `Win+E` opens Files, `Win+L` locks,
 `Win+Arrow` snaps, `Alt+F4` closes.
 
-> The M0 preview in this repository still shows the first layout (top bar and
-> floating dock). Rebuilding it as the taskbar and Start menu above is the
-> first item of milestone M1.
+The preview implements the taskbar, Start menu (search, pinned, all apps) and
+quick settings. Still to come: running apps in the taskbar, the user and power
+buttons, notifications and window controls.
 
 ## Colour
 

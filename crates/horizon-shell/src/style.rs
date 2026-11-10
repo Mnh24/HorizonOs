@@ -31,7 +31,7 @@ pub fn wallpaper(p: Palette) -> container::Style {
     container::Style::default().background(Background::Gradient(sky.into()))
 }
 
-/// The top bar and the dock: a surface you can faintly see through.
+/// The taskbar: a surface you can faintly see through.
 pub fn chrome(p: Palette, corner: f32) -> container::Style {
     container::Style {
         text_color: Some(color(p.text)),
@@ -45,9 +45,10 @@ pub fn chrome(p: Palette, corner: f32) -> container::Style {
     }
 }
 
-/// Launcher, quick settings and other things that float above the desktop.
+/// The Start menu, quick settings and other things that float above the
+/// desktop.
 ///
-/// Depth comes from the border (and a scrim, for the launcher) rather than a
+/// Depth comes from the border rather than a
 /// blurred shadow: iced's software renderer repaints shadows outside the
 /// damaged area, so they darken a panel whenever something inside it changes.
 pub fn panel(p: Palette) -> container::Style {
@@ -61,10 +62,6 @@ pub fn panel(p: Palette) -> container::Style {
         },
         ..container::Style::default()
     }
-}
-
-pub fn scrim(strength: f32) -> container::Style {
-    container::Style::default().background(Color::from_rgba(0.0, 0.0, 0.0, strength))
 }
 
 pub fn divider(p: Palette) -> container::Style {
@@ -117,6 +114,27 @@ pub fn ghost(
     }
 }
 
+/// The search box in the taskbar. It looks like a text field but is a button
+/// that opens the Start menu, where the real field is.
+pub fn search_box(p: Palette) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
+    move |_, status| {
+        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        button::Style {
+            background: Some(
+                if hovered {
+                    mix(p.surface_alt, p.text, 0.06)
+                } else {
+                    color(p.surface_alt)
+                }
+                .into(),
+            ),
+            text_color: color(p.text_muted),
+            border: border::rounded(radius::PILL),
+            ..button::Style::default()
+        }
+    }
+}
+
 /// A quick-settings tile: filled with the accent colour when `on`.
 pub fn tile(p: Palette, on: bool) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
     move |_, status| {
@@ -136,7 +154,7 @@ pub fn tile(p: Palette, on: bool) -> impl Fn(&iced::Theme, button::Status) -> bu
     }
 }
 
-/// The launcher's search field: borderless, it blends into its panel.
+/// The Start menu's search field: borderless, it blends into its panel.
 pub fn search_field(p: Palette) -> impl Fn(&iced::Theme, text_input::Status) -> text_input::Style {
     move |_, _| text_input::Style {
         background: Color::TRANSPARENT.into(),
