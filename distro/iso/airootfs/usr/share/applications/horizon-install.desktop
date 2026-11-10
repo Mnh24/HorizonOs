@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install HorizonOS
+Comment=Install HorizonOS on this computer's disk
+Exec=foot --title "Install HorizonOS" horizon-install-window
+Icon=system-software-install
+Keywords=install;setup;

@@ -36,13 +36,14 @@ Goal: log in to "Horizon" on a real machine and use it.
 - [x] Software rendering only, with see-through surfaces: about 25 MB of memory instead of about 220 MB
 - [x] Session launcher runs compositor and shell together; tested on a headless sway
 - [ ] Test on real hardware
-- [ ] Verify the interim compositor (`cosmic-comp`) runs standalone with our shell; choose another if not
-- [ ] `Win` key opens Start from anywhere (needs a compositor key binding that signals the shell)
+- [x] Interim window manager chosen and tested: labwc
+- [x] `Win` key opens Start from anywhere
+- [x] Restart and Shut down in the Start menu
 - [ ] Taskbar shows running apps and focuses or starts them
 - [ ] Windows keyboard shortcuts: `Alt+Tab`, `Win+D` (show desktop), `Win+E` (Files), `Win+L` (lock), `Alt+F4`
 - [ ] Tooltips and right-click menus on the taskbar (as popup surfaces)
 - [ ] Wallpaper from a user-chosen image
-- [ ] Session entry installed and tested with a login manager (greetd)
+- [ ] Graphical login and lock screen (the system signs in automatically or at a text prompt for now)
 - [ ] Full icon-theme support
 
 ## M2: Connected to the system
@@ -62,11 +63,16 @@ Goal: every control in quick settings is real.
 
 Goal: a bootable USB image that installs HorizonOS.
 
-- [ ] Packages for the Horizon crates
-- [ ] `archiso` profile and reproducible image build in CI
-- [ ] Login and lock screens in the Horizon design
-- [ ] Installer (disk, user, language, keyboard)
-- [ ] Hard-drive setup in the image: see "Performance on hard drives"
+- [x] Install image built by one script, and on GitHub by a workflow
+- [x] Live desktop from the image
+- [x] Installer: disk, user, password, computer name; works without internet
+- [x] Hard-drive setup: BFQ scheduler, `noatime`, compressed swap in memory
+- [x] Wine included for Windows programs
+- [x] Tested in an emulated BIOS PC with 2 GB: live start, install, start from disk
+- [ ] Test UEFI start-up and real hardware
+- [ ] Graphical installer with language and keyboard choice; install next to Windows
+- [ ] Packages for the Horizon programs, so updates reach installed systems
+- [ ] Boot only the services a desktop needs; preload login files in disk order
 - [ ] First-run welcome
 - [ ] Settings app: appearance (theme and accent colour), displays, network, sound, power, users
 - [ ] Light default apps chosen for 2 GB RAM, including the web browser
@@ -109,9 +115,10 @@ milestones rather than after them.
 
 **System setup (M3, in the install image)**
 
-- [ ] Detect rotational disks at install time and apply the HDD profile
-- [ ] Compressed RAM swap (zram) before any swap on disk
-- [ ] I/O scheduler tuned for hard drives (BFQ), `noatime`-style mount options, a filesystem choice tested on HDDs
+- [x] Detect hard drives at install time and mount them with `noatime`
+- [x] Compressed RAM swap (zram); no swap on disk
+- [x] BFQ I/O scheduler for hard drives
+- [ ] A filesystem choice tested on real hard drives (ext4 for now)
 - [ ] Boot only the services a desktop needs; start the rest on demand
 - [ ] Preload: record which files login reads and read them in disk order on the next boot
 - [ ] Updates download and install at idle I/O priority
@@ -130,5 +137,6 @@ milestones rather than after them.
 | Slowest supported PC | 2 GB RAM with a 5400 rpm hard drive. This is the reference machine for all speed targets. |
 | Languages | English first |
 | License | All rights reserved: only the project owner publishes HorizonOS (see `LICENSE`) |
+| Windows programs | Wine built in, if it does not slow the system (it only uses memory while a Windows program runs) |
 | Base distribution | Arch Linux |
 | Accent colour | Blue by default; the user can choose another in Settings |

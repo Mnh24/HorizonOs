@@ -12,6 +12,7 @@
 //! cache file, and the full scan for apps runs on a background thread.
 
 mod icons;
+mod ipc;
 mod style;
 mod view;
 
@@ -42,6 +43,8 @@ Options:
   --session                  Run as the real desktop (needs a Wayland compositor
                              with layer-shell); without it, run in a preview window
   --mode <auto|light|dark>   Use this theme for this run, without saving it
+  --toggle <start|quick>     Ask the shell that is already running to open or close
+                             a panel, then exit (used for the Windows key)
   --open <start|quick>       Start with a panel already open
   -h, --help                 Show this help
 ";
@@ -59,6 +62,13 @@ fn main() -> iced::Result {
         }
     };
 
+    if let Some(panel) = options.toggle {
+        if let Err(problem) = ipc::send_toggle(panel) {
+            eprintln!("horizon-shell: could not reach the running shell: {problem}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     if options.session {
         return run_session(options);
     }
@@ -114,6 +124,7 @@ fn run_session(options: Options) -> iced::Result {
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Options {
     session: bool,
+    toggle: Option<Panel>,
     mode: Option<Mode>,
     open: Panel,
 }
@@ -134,6 +145,10 @@ impl Options {
                         "dark" => Mode::Dark,
                         other => return Err(format!("unknown mode '{other}'")),
                     })
+                }
+                "--toggle" => {
+                    let word = value("--toggle")?;
+                    options.toggle = Some(ipc::parse(&word).ok_or(format!("unknown panel '{word}'"))?);
                 }
                 "--open" => {
                     options.open = match value("--open")?.as_str() {
@@ -158,6 +173,24 @@ enum Panel {
     Quick,
     /// A short message for the user, such as a launch failure.
     Notice,
+}
+
+/// Ways to end the session from the Start menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Power {
+    ShutDown,
+    Restart,
+}
+
+impl Power {
+    /// The `systemctl` verb. The login service lets the person at the
+    /// computer do this without a password.
+    fn verb(self) -> &'static str {
+        match self {
+            Power::ShutDown => "poweroff",
+            Power::Restart => "reboot",
+        }
+    }
 }
 
 /// Quick-settings switches that are not connected to system services yet.
@@ -189,6 +222,7 @@ enum Message {
     LaunchSelected,
     Launch(String),
     CycleMode,
+    Power(Power),
     Flip(Switch),
     Volume(f32),
     Brightness(f32),
@@ -474,6 +508,12 @@ impl Shell {
                     }
                 }
             }
+            Message::Power(action) => {
+                let started = std::process::Command::new("systemctl").arg(action.verb()).spawn();
+                if let Err(problem) = started {
+                    return self.notify(format!("Could not {}: {problem}", action.verb()));
+                }
+            }
             Message::Flip(switch) => {
                 let value = match switch {
                     Switch::Wifi => &mut self.wifi,
@@ -493,6 +533,7 @@ impl Shell {
 
     fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
+            Subscription::run(toggle_requests),
             window::open_events().map(Message::SurfaceOpened),
             iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
             // Not `keyboard::listen`: that skips keys a focused widget has
@@ -505,6 +546,26 @@ impl Shell {
             }),
         ])
     }
+}
+
+/// Panel toggles requested by `horizon-shell --toggle`, e.g. from the
+/// compositor's Windows-key binding.
+fn toggle_requests() -> impl iced::futures::Stream<Item = Message> {
+    use iced::futures::{SinkExt, StreamExt};
+
+    iced::stream::channel(8, async |mut output| {
+        let (sender, mut receiver) = iced::futures::channel::mpsc::unbounded();
+        std::thread::spawn(move || {
+            if let Err(problem) = ipc::listen(|panel| sender.unbounded_send(panel).is_ok()) {
+                eprintln!("horizon-shell: the Windows key will not work: {problem}");
+            }
+        });
+        while let Some(panel) = receiver.next().await {
+            if output.send(Message::Toggle(panel)).await.is_err() {
+                break;
+            }
+        }
+    })
 }
 
 /// Global keys. Ctrl+Space also opens the Start menu because, in preview mode,
@@ -603,14 +664,26 @@ mod tests {
             parse(&["--mode", "dark", "--open", "quick"]),
             Ok(Some(Options {
                 session: false,
+                toggle: None,
                 mode: Some(Mode::Dark),
                 open: Panel::Quick
             }))
         );
         assert!(parse(&["--session"]).unwrap().unwrap().session);
+        assert_eq!(
+            parse(&["--toggle", "start"]).unwrap().unwrap().toggle,
+            Some(Panel::Start)
+        );
+        assert!(parse(&["--toggle", "nothing"]).is_err());
         assert!(parse(&["--mode"]).is_err());
         assert!(parse(&["--mode", "pink"]).is_err());
         assert!(parse(&["--wat"]).is_err());
+    }
+
+    #[test]
+    fn power_verbs() {
+        assert_eq!(Power::ShutDown.verb(), "poweroff");
+        assert_eq!(Power::Restart.verb(), "reboot");
     }
 
     #[test]

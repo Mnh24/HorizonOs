@@ -1,0 +1,7 @@
+#!/bin/sh
+# Runs the installer in a terminal window and keeps the window open at the
+# end, so the result can be read.
+sudo horizon-install
+echo
+printf "Press Enter to close this window. "
+read -r _

@@ -11,11 +11,13 @@ use std::process::{Child, Command, ExitCode};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-/// The compositor used until `horizon-comp` exists. See `docs/ROADMAP.md`.
-const DEFAULT_COMPOSITOR: &str = "cosmic-comp";
+/// The window manager used until `horizon-comp` exists. See `docs/ROADMAP.md`.
+const DEFAULT_COMPOSITOR: &str = "labwc -C /usr/share/horizon/labwc";
 const DEFAULT_SHELL: &str = "horizon-shell --session";
 
-const SOCKET_TIMEOUT: Duration = Duration::from_secs(15);
+/// Generous on purpose: on an old PC with a cold hard drive, loading the
+/// window manager and the graphics drivers alone can take over 15 seconds.
+const SOCKET_TIMEOUT: Duration = Duration::from_secs(120);
 const POLL: Duration = Duration::from_millis(100);
 /// A shell that dies this soon after starting counts as a failed start.
 const QUICK_EXIT: Duration = Duration::from_secs(5);

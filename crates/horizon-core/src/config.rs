@@ -28,15 +28,15 @@ pub struct Appearance {
 #[serde(default)]
 pub struct Taskbar {
     /// Desktop entry ids (the file name without `.desktop`), in taskbar order.
+    /// The defaults are the file manager, browser and terminal the image ships
+    /// until Horizon has its own.
     pub pinned: Vec<String>,
 }
 
 impl Default for Taskbar {
     fn default() -> Self {
         Self {
-            pinned: ["horizon-files", "firefox", "horizon-terminal", "horizon-settings"]
-                .map(String::from)
-                .to_vec(),
+            pinned: ["thunar", "firefox", "foot"].map(String::from).to_vec(),
         }
     }
 }

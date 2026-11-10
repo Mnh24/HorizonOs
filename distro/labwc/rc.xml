@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<!--
+  Window manager settings for the HorizonOS session (labwc).
+  Installed to /usr/share/horizon/labwc/rc.xml.
+-->
+<labwc_config>
+  <core>
+    <decoration>server</decoration>
+    <gap>0</gap>
+  </core>
+
+  <theme>
+    <cornerRadius>8</cornerRadius>
+    <font name="Inter" size="10" />
+  </theme>
+
+  <!-- Drag a window to a screen edge to snap it, as on Windows. -->
+  <snapping>
+    <topMaximize>yes</topMaximize>
+  </snapping>
+
+  <keyboard>
+    <!-- labwc's defaults: Alt+Tab, Alt+F4, Win+Arrow to snap. -->
+    <default />
+    <!-- The Windows key alone opens the Start menu. -->
+    <keybind key="Super_L" onRelease="yes">
+      <action name="Execute" command="horizon-shell --toggle start" />
+    </keybind>
+    <keybind key="W-e">
+      <action name="Execute" command="thunar" />
+    </keybind>
+    <keybind key="W-t">
+      <action name="Execute" command="foot" />
+    </keybind>
+    <keybind key="W-Up">
+      <action name="ToggleMaximize" />
+    </keybind>
+  </keyboard>
+</labwc_config>

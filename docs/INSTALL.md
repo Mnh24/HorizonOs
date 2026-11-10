@@ -1,0 +1,129 @@
+# Installing HorizonOS
+
+HorizonOS comes as one file, `horizonos-<date>-x86_64.iso`. Starting a
+computer from it gives you the HorizonOS desktop without changing anything on
+the computer ("live" mode). From there you can install it to the disk.
+
+> **Early version.** It has been tested in an emulated PC with 2 GB of
+> memory and a hard disk, started the old (BIOS) way: live desktop, install,
+> and start from the installed disk. It has **not** been tested on real
+> hardware or with UEFI start-up yet. Try it in a virtual machine first. On a
+> real PC, the installer erases the whole disk you choose: back up anything
+> you need.
+
+## What you need
+
+| | Minimum |
+| --- | --- |
+| Processor | 64-bit Intel or AMD (any PC from about 2008 on) |
+| Memory | 2 GB |
+| Disk | 12 GB, hard drive or SSD |
+| Install media | A USB stick of 4 GB or more (real PC only) |
+
+## 1. Get the image
+
+**Download it.** On the project's GitHub page open **Actions → Install
+image**, press **Run workflow**, and wait for the run to finish (about 20
+minutes). Open the finished run and download **horizonos-iso** under
+*Artifacts*. Unzip the download to get the `.iso` file (about 1.5 GB).
+
+**Or build it yourself** on Arch Linux:
+
+```sh
+sudo pacman -S archiso rust gcc pkgconf libxkbcommon git
+git clone https://github.com/mnh24/horizonos
+cd horizonos
+sudo distro/build-iso.sh        # the image is written to out/
+```
+
+## 2a. Install in a virtual machine
+
+These steps use [VirtualBox](https://www.virtualbox.org), which is free for
+Windows, macOS and Linux. Other virtual machine programs work the same way.
+
+1. **New** → Name: `HorizonOS`, ISO image: the `.iso` file, Type: **Linux**,
+   Version: **Arch Linux (64-bit)**. Tick **Skip unattended installation** if
+   it is offered.
+2. Memory: **2048 MB** or more. Processors: **2** or more.
+3. Hard disk: create a new one of **20 GB**.
+4. **Start** the machine. Press Enter at the boot menu, or wait.
+5. The HorizonOS desktop appears. Continue with step 3 below.
+
+## 2b. Install on a real PC
+
+1. **Back up your files.** Installing erases the disk you install on,
+   including Windows and everything else on it.
+2. **Write the image to a USB stick** (this erases the stick):
+   - Windows: [Rufus](https://rufus.ie). Select the stick and the `.iso`,
+     press **Start**, and choose **DD image mode** if asked.
+   - Windows, macOS, Linux: [balenaEtcher](https://etcher.balena.io). Choose
+     the `.iso`, choose the stick, press **Flash**.
+   - Linux terminal: `sudo dd if=horizonos-*.iso of=/dev/sdX bs=4M status=progress oflag=sync`
+     (replace `sdX` with the stick; check with `lsblk`).
+3. **Start the PC from the stick.** Plug it in, switch the PC on and
+   immediately press the boot-menu key. It is usually `F12` (Dell, Lenovo),
+   `F9` or `Esc` (HP), `F8` or `Esc` (Asus), `F12` (Acer), `F11` (MSI). Choose
+   the USB stick.
+   - If the stick is not offered, open the firmware setup (`F2` or `Del`) and
+     turn **Secure Boot** off. HorizonOS does not support Secure Boot yet.
+4. Press Enter at the boot menu, or wait. The HorizonOS desktop appears.
+
+## 3. Run the installer
+
+You can use the live desktop first to check that your screen, keyboard and
+network work.
+
+1. Open the Start menu and choose **Install HorizonOS**.
+2. Answer the questions:
+
+   | Question | What to enter |
+   | --- | --- |
+   | Disk to install on | One of the disks listed, for example `/dev/sda` |
+   | Your user name | Lower-case letters and digits, for example `ahmed` |
+   | Password | Typed twice. Nothing is shown while you type. |
+   | Name for this computer | Any name, or press Enter for `horizon` |
+   | Sign in automatically | Enter for yes; `n` to be asked for the password at start |
+   | Type ERASE | `ERASE` in capitals. This is the last chance to cancel. |
+
+3. Wait for "HorizonOS is installed". No internet connection is needed.
+   Copying takes roughly 5 to 15 minutes, longer on a slow hard drive.
+4. Open the Start menu and press **Shut down**, remove the USB stick (in VirtualBox: **Devices → Optical
+   Drives → Remove disk**), and start the computer again.
+
+![The installer asking its questions](images/installer.png)
+
+## After installing
+
+![HorizonOS started from the installed disk](images/installed-system.png)
+
+- If you chose not to sign in automatically, the computer starts at a text
+  prompt: type your user name and password, and the desktop starts.
+- **Internet by cable** works by itself. **Wi-Fi** is set up in a terminal for
+  now: open *Foot*, run `iwctl`, then `station wlan0 connect "Network name"`.
+- **Updates**: open *Foot* and run `sudo pacman -Syu`.
+- **Windows programs**: Wine is included. In *Thunar* (the file manager),
+  right-click a `.exe` file and open it with *Wine Windows Program Loader*.
+  Many Windows programs work; not all do.
+
+## Keyboard shortcuts
+
+| Keys | Action |
+| --- | --- |
+| `Win` | Open or close the Start menu |
+| `Alt+Tab` | Switch windows |
+| `Alt+F4` | Close the window |
+| `Win+Left`, `Win+Right` | Snap the window to half the screen |
+| `Win+Up` | Maximise the window |
+| `Win+E` | File manager |
+| `Win+T` | Terminal |
+
+## Known limits of this version
+
+- No graphical login screen, no Wi-Fi, sound or brightness controls in the
+  desktop yet (the quick-settings switches are placeholders).
+- The taskbar does not show running windows yet; use `Alt+Tab`.
+- Sleep, lock and sign-out are not in the Start menu yet (Shut down and
+  Restart are).
+- The installer uses the whole disk; it cannot install next to Windows.
+- Secure Boot is not supported.
+- English only.

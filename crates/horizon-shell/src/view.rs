@@ -13,7 +13,7 @@ use iced::{window, Alignment, Element, Fill, Font, Padding};
 
 use crate::icons::{self, icon};
 use crate::style::{self, color};
-use crate::{AppIcon, Message, Panel, Shell, Switch, SEARCH_ID};
+use crate::{AppIcon, Message, Panel, Power, Shell, Switch, SEARCH_ID};
 
 pub const TASKBAR_HEIGHT: f32 = 48.0;
 /// Pinned apps per row in the Start menu.
@@ -318,7 +318,35 @@ fn start_menu(shell: &Shell) -> Element<'_, Message> {
         (scroll(list), "Type to search")
     };
 
-    let footer = container(text(hint).size(type_size::CAPTION).color(muted)).padding([space::SM, space::XL]);
+    let mut footer = row![
+        text(hint).size(type_size::CAPTION).color(muted),
+        gap::horizontal()
+    ]
+    .spacing(space::XS)
+    .padding([space::XS, space::MD])
+    .align_y(Alignment::Center);
+    // Only in a real session: in a preview window these would switch off the
+    // developer's own computer.
+    if shell.session {
+        let power = |source: &'static str, label: &'static str, action: Power| {
+            button(
+                row![
+                    icon(source, 15.0, color(p.text)),
+                    text(label).size(type_size::CAPTION + 1.0)
+                ]
+                .spacing(space::SM)
+                .align_y(Alignment::Center),
+            )
+            .padding([space::SM, space::MD])
+            .style(style::ghost(p, false, radius::CONTROL))
+            .on_press(Message::Power(action))
+        };
+        footer = footer
+            .push(power(icons::RESTART, "Restart", Power::Restart))
+            .push(power(icons::POWER, "Shut down", Power::ShutDown));
+    } else {
+        footer = footer.push(gap::vertical().height(31));
+    }
     let rule = move || {
         container(gap::vertical().height(1))
             .width(Fill)

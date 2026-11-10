@@ -10,7 +10,8 @@ standard Linux plumbing, and builds its own desktop on top in Rust.
 | Apps | Files, Settings, Terminal, Software | Yes, in Rust (later milestones) |
 | Shell | `horizon-shell`: taskbar, Start menu, quick settings, notifications | Yes, in Rust |
 | Session | `horizon-session`: starts and supervises the desktop | Yes, in Rust |
-| Compositor | Draws windows and handles input (Wayland) | First an existing Rust compositor, later our own `horizon-comp` |
+| Window manager | Draws windows and handles input (Wayland compositor) | labwc for now (third-party, written in C); later our own `horizon-comp` in Rust |
+| Windows programs | Wine | No, third-party |
 | System services | NetworkManager, BlueZ, PipeWire, UPower, systemd, greetd | No, standard Linux components |
 | Kernel and drivers | Linux, Mesa, firmware | No |
 | Base distribution | Packages, updates, installer image | Arch Linux as the base (see Decisions) |
@@ -58,10 +59,15 @@ surface, placed by the compositor:
 **Preview mode** (the default) draws the same views in one ordinary window so
 the shell can be developed on any Linux desktop.
 
-Tested so far on a headless sway compositor with simulated pointer and
-keyboard: windows stop above the taskbar, the Start menu opens over windows,
-typing searches, Enter starts the app, and Escape or a click outside closes
-the menu. It has not been run on real hardware or on `cosmic-comp` yet.
+Tested on headless sway and labwc with simulated pointer and keyboard, and in
+the install image on an emulated PC: windows stop above the taskbar, the Start
+menu opens over windows, typing searches, Enter starts the app, and Escape or
+a click outside closes the menu. It has not been run on real hardware yet.
+
+The **Windows key** belongs to the window manager, not to the shell. labwc's
+key binding runs `horizon-shell --toggle start`, which sends a one-word
+message over a Unix socket (`$XDG_RUNTIME_DIR/horizon-shell.sock`) to the
+running shell.
 
 ## Rendering
 
@@ -112,6 +118,10 @@ architecture is therefore built around touching the disk as little as possible.
 | Quiet when the user is busy | Indexing, thumbnails and updates run at idle I/O priority |
 | Tuned system image | HDD detected at install; hard-drive I/O scheduler and mount options; only needed services at boot; login files preloaded in disk order |
 
+Measured in the installed system on an emulated PC with 2 GB of memory: 360 MB
+in use with the desktop and a terminal open, 1.6 GB available, compressed swap
+(zram) and the BFQ scheduler active, 3.4 GB of disk used.
+
 The first two rules are in place for the app list. In this development
 container (9 apps) the cache cut the shell's start-up file lookups for apps and
 icons from 249 to 7; the saving grows with the number of installed apps. It has
@@ -131,7 +141,8 @@ task list is under "Performance on hard drives" in [ROADMAP.md](ROADMAP.md).
 | Performance target | Fast on a PC with 2 GB RAM and a 5400 rpm hard drive | Old and low-cost PCs are the audience | Decided by the project owner |
 | Display protocol | Wayland only | Modern, secure, what all current toolkits target; X11 apps run through Xwayland | Proposed |
 | UI toolkit | iced, software renderer only | Pure Rust; software rendering keeps the shell at about 25 MB | In use |
-| Interim compositor | `cosmic-comp` | Written in Rust, supports floating windows and layer-shell | Proposed; must be verified in M1 before relying on it |
+| Interim window manager | labwc | Very light, gives Windows-style floating windows with title-bar buttons and edge snapping, supports the surfaces our shell needs, and is in Arch's repository. It is written in C; `cosmic-comp` (Rust) was the earlier candidate but is heavier and was never tested | In use, tested in the install image |
+| Windows programs | Wine, built into the image | Requested by the project owner. It costs about 600 MB of disk and nothing while no Windows program runs | In use; not every Windows program works |
 | Own compositor | `horizon-comp` on [Smithay](https://github.com/Smithay/smithay) | Full control over window management and animations | Planned for M4 |
 | Base distribution | Arch Linux | Rolling releases give laptops recent kernels and drivers; `archiso` makes image building simple | Decided by the project owner |
 | License | All rights reserved; only the project owner publishes | The owner's choice. Third-party parts (Linux, Rust libraries) keep their own licenses, which must be followed when shipping an image | Decided by the project owner |

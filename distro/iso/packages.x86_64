@@ -1,0 +1,61 @@
+# Packages in the HorizonOS live and install image (Arch Linux names).
+
+# Base system
+base
+linux
+linux-firmware
+intel-ucode
+amd-ucode
+sudo
+nano
+less
+
+# Booting the image and the installed system
+mkinitcpio
+mkinitcpio-archiso
+syslinux
+memtest86+
+memtest86+-efi
+edk2-shell
+grub
+efibootmgr
+
+# Used by the installer
+arch-install-scripts
+dosfstools
+e2fsprogs
+rsync
+
+# Network
+iwd
+wireless-regdb
+
+# Sound
+sof-firmware
+pipewire
+pipewire-pulse
+wireplumber
+
+# Graphics and the desktop session
+mesa
+xorg-xwayland
+labwc
+xdg-utils
+hicolor-icon-theme
+adwaita-icon-theme
+
+# Memory: compressed swap in RAM, so a 2 GB machine rarely swaps to disk
+zram-generator
+
+# Fonts
+inter-font
+noto-fonts
+
+# Apps
+foot
+thunar
+gvfs
+firefox
+
+# Windows apps
+wine

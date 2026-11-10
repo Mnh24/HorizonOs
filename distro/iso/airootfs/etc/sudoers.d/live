@@ -1,0 +1,2 @@
+# Live image only: the installer needs administrator rights.
+live ALL=(ALL) NOPASSWD: ALL

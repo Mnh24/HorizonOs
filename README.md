@@ -20,18 +20,20 @@ desktop shell, the session, later the compositor and apps) is written in Rust.
 
 ## Status
 
-The desktop shell runs as a real session on a Wayland compositor, next to
-your app windows. It is **not a bootable OS yet**: there is no install image,
-and it has only been tested on a headless test compositor, not on real hardware.
+HorizonOS can be built into an install image (`.iso`), started from it, and
+installed to a disk. This has been tested in an emulated PC with 2 GB of
+memory and a hard disk, not yet on real hardware. See
+**[docs/INSTALL.md](docs/INSTALL.md)** for how to install it in a virtual
+machine or on a PC.
 
 | Works today | Not yet |
 | --- | --- |
-| Session mode: taskbar, wallpaper, Start menu and quick settings as real desktop surfaces; windows stop above the taskbar | Tested on real hardware and with the planned compositor |
-| Start menu: search, pinned apps, all apps; starts installed apps | Running apps in the taskbar, window buttons, `Win` key in session mode |
-| Light and dark themes, switching automatically by time of day | Wi-Fi, Bluetooth, volume and brightness controls (they are visual only) |
-| App list cached in one file, so start-up does not rescan the disk | Power menu (lock, sleep, shut down), notifications |
-| Low memory: the shell uses about 25 MB (35 MB with the Start menu open) | Bootable image and installer |
-| Session launcher that starts the compositor and the shell, and restarts the shell if it crashes | Horizon's own apps (Files, Settings, Terminal) |
+| Install image with a live desktop and an installer; the installed system starts straight to the desktop | Tested on real hardware and with UEFI start-up |
+| Desktop: taskbar, wallpaper, Start menu (search, pinned, all apps, Restart, Shut down), quick settings | Running windows in the taskbar; graphical login screen |
+| Windows-style windows: title bar with minimise, maximise and close; `Win` key, `Alt+Tab`, `Win+Arrow` snapping | Wi-Fi, Bluetooth, volume and brightness controls (they are visual only) |
+| Light and dark themes, switching automatically by time of day | Notifications, lock, sleep |
+| Tuned for 2 GB and hard drives: about 360 MB of memory in use at the desktop, compressed swap in memory, hard-drive I/O scheduler, cached app list | Horizon's own apps (Files, Settings, Terminal); the image ships Thunar and Foot for now |
+| Windows programs through Wine (many work, not all) | A browser lighter than Firefox for 2 GB machines |
 | Preview mode: the same desktop in an ordinary window, for development | |
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the order these will be built in.
@@ -73,7 +75,7 @@ Useful options: `--session`, `--mode light|dark|auto` and
 | `crates/horizon-core` | Design tokens, configuration, and the app catalog with its cache. No UI or display-server code. |
 | `crates/horizon-shell` | The desktop shell, built with [iced](https://iced.rs). |
 | `crates/horizon-session` | Starts the compositor, then the shell, and keeps the shell running. |
-| `distro/` | Session entry and package list for the future install image. |
+| `distro/` | Everything for the install image: build script, package list, installer, window-manager settings. |
 | `vendor/` | Third-party code with a small change we need; see `vendor/README.md`. |
 | `docs/` | [Architecture](docs/ARCHITECTURE.md), [design system](docs/DESIGN.md), [roadmap](docs/ROADMAP.md). |
 

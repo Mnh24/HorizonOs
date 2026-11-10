@@ -1,0 +1,288 @@
+#!/usr/bin/env bash
+# Installs HorizonOS from the running live image onto a disk.
+#
+# The live system is copied to the disk, so no internet connection is needed.
+# EVERYTHING on the chosen disk is erased.
+#
+# Run it from the Start menu ("Install HorizonOS") or with: sudo horizon-install
+#
+# For automated installs, answer the questions through the environment:
+#   HORIZON_DISK=/dev/sda HORIZON_USER=name HORIZON_PASSWORD=secret
+#   HORIZON_HOSTNAME=pc HORIZON_AUTOLOGIN=yes HORIZON_CONFIRM=ERASE
+
+set -euo pipefail
+
+target=/mnt/horizon-target
+
+die() {
+    echo "Error: $*" >&2
+    exit 1
+}
+
+step() {
+    echo
+    echo "==> $*"
+}
+
+cleanup() {
+    # Leave nothing mounted, whether the install worked or not.
+    if mountpoint -q "$target" 2>/dev/null; then
+        umount -R "$target" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT
+
+[ "$(id -u)" -eq 0 ] || die "run this as administrator: sudo horizon-install"
+[ -d /run/archiso ] || die "this installer only works from the HorizonOS live image"
+
+# The disk the live image booted from must not be offered as a target.
+live_disk=""
+live_source=$(findmnt -no SOURCE /run/archiso/bootmnt 2>/dev/null || true)
+if [ -n "$live_source" ]; then
+    live_disk=$(lsblk -no PKNAME "$live_source" 2>/dev/null | head -n1 || true)
+    [ -n "$live_disk" ] || live_disk=$(basename "$live_source")
+fi
+
+list_disks() {
+    lsblk -dn -o NAME,SIZE,TYPE,ROTA,MODEL | while read -r name size type rota model; do
+        [ "$type" = disk ] || continue
+        [ "$name" != "$live_disk" ] || continue
+        case "$name" in loop* | zram* | sr* | fd*) continue ;; esac
+        kind="SSD"
+        [ "$rota" = 1 ] && kind="hard drive"
+        printf '  /dev/%-10s %8s  %-10s  %s\n' "$name" "$size" "$kind" "$model"
+    done
+}
+
+echo "HorizonOS installer"
+echo "==================="
+
+# ---- Questions -------------------------------------------------------------
+
+disk=${HORIZON_DISK:-}
+if [ -z "$disk" ]; then
+    echo
+    echo "Disks in this computer:"
+    disks=$(list_disks)
+    [ -n "$disks" ] || die "no disk found to install on"
+    echo "$disks"
+    echo
+    read -r -p "Disk to install on (for example /dev/sda): " disk
+fi
+[ -b "$disk" ] || die "$disk is not a disk"
+[ "$(lsblk -dno TYPE "$disk")" = disk ] || die "$disk is not a whole disk"
+[ "$(basename "$disk")" != "$live_disk" ] || die "$disk is the disk the live image is running from"
+
+disk_bytes=$(lsblk -bdno SIZE "$disk")
+[ "$disk_bytes" -ge $((12 * 1024 * 1024 * 1024)) ] || die "$disk is too small; at least 12 GB is needed"
+
+user=${HORIZON_USER:-}
+while ! [[ "$user" =~ ^[a-z][a-z0-9_-]{0,30}$ ]] || [ "$user" = root ] || [ "$user" = live ]; do
+    read -r -p "Your user name (lower-case letters and digits): " user
+done
+
+password=${HORIZON_PASSWORD:-}
+while [ -z "$password" ]; do
+    read -r -s -p "Password for $user: " password
+    echo
+    read -r -s -p "Password again: " again
+    echo
+    if [ "$password" != "$again" ]; then
+        echo "The passwords do not match."
+        password=""
+    fi
+done
+
+hostname=${HORIZON_HOSTNAME:-}
+if [ -z "$hostname" ]; then
+    read -r -p "Name for this computer [horizon]: " hostname
+    hostname=${hostname:-horizon}
+fi
+[[ "$hostname" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,62}$ ]] || die "'$hostname' is not a valid computer name"
+
+autologin=${HORIZON_AUTOLOGIN:-}
+if [ -z "$autologin" ]; then
+    read -r -p "Sign in automatically when the computer starts? [Y/n]: " autologin
+fi
+case "${autologin,,}" in n | no) autologin=no ;; *) autologin=yes ;; esac
+
+echo
+echo "This will ERASE EVERYTHING on:"
+lsblk -o NAME,SIZE,FSTYPE,LABEL,MODEL "$disk"
+echo
+confirm=${HORIZON_CONFIRM:-}
+if [ -z "$confirm" ]; then
+    read -r -p "Type ERASE (in capitals) to continue: " confirm
+fi
+[ "$confirm" = ERASE ] || die "cancelled; nothing was changed"
+
+# ---- Disk ------------------------------------------------------------------
+
+if [ -d /sys/firmware/efi ]; then
+    firmware=uefi
+else
+    firmware=bios
+fi
+
+step "Preparing $disk ($firmware)"
+# Stop using anything on the disk before erasing it.
+for part in $(lsblk -lno PATH "$disk" | tail -n +2); do
+    swapoff "$part" 2>/dev/null || true
+    umount "$part" 2>/dev/null || true
+done
+wipefs --all --quiet "$disk"
+
+if [ "$firmware" = uefi ]; then
+    sfdisk --quiet --wipe always --wipe-partitions always "$disk" <<PARTS
+label: gpt
+size=512MiB, type=uefi
+type=linux
+PARTS
+else
+    sfdisk --quiet --wipe always --wipe-partitions always "$disk" <<PARTS
+label: dos
+type=linux, bootable
+PARTS
+fi
+partprobe "$disk" 2>/dev/null || true
+udevadm settle
+
+# Partitions are sda1 on some disks and nvme0n1p1 on others; ask the kernel.
+mapfile -t parts < <(lsblk -lno PATH,TYPE "$disk" | awk '$2 == "part" { print $1 }')
+if [ "$firmware" = uefi ]; then
+    [ "${#parts[@]}" -eq 2 ] || die "could not find the new partitions on $disk"
+    esp=${parts[0]}
+    root=${parts[1]}
+    mkfs.fat -F 32 -n HORIZONEFI "$esp" >/dev/null
+else
+    [ "${#parts[@]}" -eq 1 ] || die "could not find the new partition on $disk"
+    root=${parts[0]}
+fi
+mkfs.ext4 -q -F -L horizon "$root"
+
+mkdir -p "$target"
+mount "$root" "$target"
+if [ "$firmware" = uefi ]; then
+    mkdir -p "$target/boot/efi"
+    mount "$esp" "$target/boot/efi"
+fi
+
+# ---- Copy ------------------------------------------------------------------
+
+step "Copying the system (this takes a while, longer on a hard drive)"
+# -x stays on the live system's own filesystem, which leaves out /proc, /sys,
+# /dev, /run, /tmp and the target itself.
+rsync -aHAXx --info=progress2 --no-inc-recursive \
+    --exclude='/home/live' \
+    --exclude='/var/cache/pacman/pkg/*' \
+    --exclude='/var/log/journal/*' \
+    --exclude='/etc/machine-id' \
+    --exclude='/mnt/*' \
+    / "$target/"
+mkdir -p "$target"/{proc,sys,dev,run,tmp,mnt}
+chmod 1777 "$target/tmp"
+
+# ---- Turn the copy of the live system into an installed system --------------
+
+step "Setting up the installed system"
+
+# Live-only pieces: automatic sign-in of the live user, its administrator
+# rights, the installer's menu entry, and services that only make sense when
+# running from the image.
+rm -f "$target/etc/systemd/system/getty@tty1.service.d/autologin.conf"
+rm -f "$target/etc/sudoers.d/live"
+rm -f "$target/usr/lib/sysusers.d/horizon-live.conf" "$target/usr/lib/tmpfiles.d/horizon-live.conf"
+rm -f "$target/usr/share/applications/horizon-install.desktop" "$target/usr/local/bin/horizon-install-window"
+rm -f "$target/etc/systemd/system/pacman-init.service" \
+    "$target/etc/systemd/system/etc-pacman.d-gnupg.mount" \
+    "$target/etc/systemd/system/multi-user.target.wants/pacman-init.service"
+rm -f "$target/etc/systemd/journald.conf.d/volatile-storage.conf" \
+    "$target/etc/systemd/logind.conf.d/do-not-suspend.conf"
+rm -f "$target/etc/mkinitcpio.conf.d/archiso.conf" "$target/etc/motd"
+rm -f "$target/root/.automated_script.sh" "$target/root/.zlogin"
+rm -rf "$target/etc/pacman.d/gnupg"
+sed -i '/^live:/d' "$target/etc/passwd" "$target/etc/shadow" "$target/etc/group" "$target/etc/gshadow"
+sed -i -E 's/([:,])live(,|$)/\1/; s/,$//' "$target/etc/group" "$target/etc/gshadow"
+
+echo "$hostname" >"$target/etc/hostname"
+cat >"$target/etc/os-release.horizon" <<OSRELEASE
+NAME="HorizonOS"
+PRETTY_NAME="HorizonOS"
+ID=horizonos
+ID_LIKE=arch
+BUILD_ID=rolling
+OSRELEASE
+rm -f "$target/etc/os-release"
+mv "$target/etc/os-release.horizon" "$target/etc/os-release"
+
+genfstab -U "$target" >"$target/etc/fstab"
+if [ "$(lsblk -dno ROTA "$disk")" = 1 ]; then
+    # Hard drive: do not write a timestamp to the disk every time a file is read.
+    sed -i -E 's/\brelatime\b/noatime/' "$target/etc/fstab"
+fi
+
+# The image's kernel start-up files were built for the live image; make ones
+# for this computer.
+cat >"$target/etc/mkinitcpio.d/linux.preset" <<'PRESET'
+ALL_kver="/boot/vmlinuz-linux"
+PRESETS=('default')
+default_image="/boot/initramfs-linux.img"
+PRESET
+
+cat >"$target/etc/default/grub.horizon" <<'GRUB'
+GRUB_DEFAULT=0
+GRUB_TIMEOUT=2
+GRUB_DISTRIBUTOR="HorizonOS"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3"
+GRUB_CMDLINE_LINUX=""
+GRUB_DISABLE_RECOVERY=true
+GRUB
+mv "$target/etc/default/grub.horizon" "$target/etc/default/grub"
+
+if [ "$autologin" = yes ]; then
+    mkdir -p "$target/etc/systemd/system/getty@tty1.service.d"
+    cat >"$target/etc/systemd/system/getty@tty1.service.d/autologin.conf" <<AUTOLOGIN
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty -o '-p -f -- \\\\u' --noclear --autologin $user - \$TERM
+AUTOLOGIN
+fi
+
+echo '%wheel ALL=(ALL:ALL) ALL' >"$target/etc/sudoers.d/wheel"
+chmod 440 "$target/etc/sudoers.d/wheel"
+
+# The rest runs inside the new system.
+HORIZON_NEW_USER=$user HORIZON_NEW_PASSWORD=$password HORIZON_FIRMWARE=$firmware HORIZON_TARGET_DISK=$disk \
+    arch-chroot "$target" /bin/bash -euo pipefail <<'INSIDE'
+systemd-machine-id-setup >/dev/null
+
+useradd --create-home --groups wheel,video,audio,input --shell /usr/bin/bash "$HORIZON_NEW_USER"
+printf '%s:%s\n' "$HORIZON_NEW_USER" "$HORIZON_NEW_PASSWORD" | chpasswd
+passwd --lock root >/dev/null
+
+# Keys that let the system check its own updates.
+pacman-key --init >/dev/null 2>&1
+pacman-key --populate archlinux >/dev/null 2>&1
+
+kernel=$(ls /usr/lib/modules | sort -V | tail -n1)
+install -Dm644 "/usr/lib/modules/$kernel/vmlinuz" /boot/vmlinuz-linux
+mkinitcpio -P
+
+if [ "$HORIZON_FIRMWARE" = uefi ]; then
+    # --removable also installs to the standard fallback path, so the system
+    # starts even on firmware that forgets its boot entries.
+    grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=HorizonOS --removable --recheck
+else
+    grub-install --target=i386-pc --recheck "$HORIZON_TARGET_DISK"
+fi
+grub-mkconfig -o /boot/grub/grub.cfg
+INSIDE
+
+step "Finishing"
+sync
+umount -R "$target"
+trap - EXIT
+
+echo
+echo "HorizonOS is installed on $disk."
+echo "Shut down, remove the install USB stick or disc, and start the computer."

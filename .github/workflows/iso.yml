@@ -1,0 +1,32 @@
+name: Install image
+
+# Builds the HorizonOS .iso and attaches it to the workflow run, so it can be
+# downloaded from the run's page (Actions tab > Install image > Artifacts).
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "distro/**"
+      - ".github/workflows/iso.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+      # Building an image mounts filesystems, which needs a privileged container.
+      options: --privileged
+    steps:
+      - name: Install build tools
+        run: pacman -Syu --noconfirm archiso rust gcc pkgconf libxkbcommon git
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: distro/build-iso.sh "$PWD/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horizonos-iso
+          path: out/*.iso
+          compression-level: 0
+          if-no-files-found: error

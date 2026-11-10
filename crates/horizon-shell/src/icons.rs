@@ -48,6 +48,15 @@ icon!(
     r#"<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>"#
 );
 
+icon!(
+    POWER,
+    r#"<path d="M12 3v9"/><path d="M6.6 6.9a8 8 0 1 0 10.8 0"/>"#
+);
+icon!(
+    RESTART,
+    r#"<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>"#
+);
+
 /// An icon of `size` logical pixels, tinted with `color`.
 pub fn icon<'a>(source: &'static str, size: f32, color: Color) -> Svg<'a> {
     iced::widget::svg(svg::Handle::from_memory(source.as_bytes()))
