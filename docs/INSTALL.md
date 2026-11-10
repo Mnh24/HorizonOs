@@ -4,10 +4,10 @@ HorizonOS comes as one file, `horizonos-<date>-x86_64.iso`. Starting a
 computer from it gives you the HorizonOS desktop without changing anything on
 the computer ("live" mode). From there you can install it to the disk.
 
-> **Early version.** It has been tested in an emulated PC with 2 GB of
-> memory and a hard disk, started the old (BIOS) way: live desktop, install,
-> and start from the installed disk. It has **not** been tested on real
-> hardware or with UEFI start-up yet. Try it in a virtual machine first. On a
+> **Early version.** It has been tested in emulated PCs with 2 GB of memory
+> and a hard disk, with both kinds of start-up (BIOS and UEFI): live desktop,
+> install, and start from the installed disk. It has **not** been tested on
+> real hardware yet. Try it in a virtual machine first. On a
 > real PC, the installer erases the whole disk you choose: back up anything
 > you need.
 
@@ -23,9 +23,9 @@ the computer ("live" mode). From there you can install it to the disk.
 ## 1. Get the image
 
 **Download it.** On the project's GitHub page open **Actions → Install
-image**, press **Run workflow**, and wait for the run to finish (about 20
-minutes). Open the finished run and download **horizonos-iso** under
-*Artifacts*. Unzip the download to get the `.iso` file (about 1.5 GB).
+image**, open the newest run with a green tick, and download **horizonos-iso**
+under *Artifacts*. Unzip the download to get the `.iso` file (about 1.6 GB).
+A new image is built automatically whenever the system changes.
 
 **Or build it yourself** on Arch Linux:
 
@@ -102,8 +102,11 @@ network work.
   now: open *Foot*, run `iwctl`, then `station wlan0 connect "Network name"`.
 - **Updates**: open *Foot* and run `sudo pacman -Syu`.
 - **Windows programs**: Wine is included. In *Thunar* (the file manager),
-  right-click a `.exe` file and open it with *Wine Windows Program Loader*.
-  Many Windows programs work; not all do.
+  right-click a `.exe` file and open it with *Wine Windows Program Loader*,
+  or run `wine program.exe` in *Foot*. The first start takes a minute while
+  Wine sets itself up. Many Windows programs work; not all do.
+
+![Windows Notepad running through Wine](images/wine-notepad.png)
 
 ## Keyboard shortcuts
 

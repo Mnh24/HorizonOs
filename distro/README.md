@@ -24,5 +24,5 @@ internet connection. It then removes the live-only pieces, creates the user,
 builds the kernel start-up files for that computer and installs the GRUB
 bootloader (BIOS or UEFI). It erases the whole disk it is given.
 
-Tested in an emulated BIOS PC with 2 GB of memory. The UEFI path is written
-but has not been run yet.
+Tested in emulated BIOS and UEFI PCs with 2 GB of memory. Not yet tested on
+real hardware.

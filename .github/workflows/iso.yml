@@ -1,14 +1,16 @@
 name: Install image
 
-# Builds the HorizonOS .iso and attaches it to the workflow run, so it can be
-# downloaded from the run's page (Actions tab > Install image > Artifacts).
+# Builds the HorizonOS .iso whenever the system changes and attaches it to the
+# workflow run, so it can be downloaded from the run's page
+# (Actions tab > Install image > newest run > Artifacts).
 on:
   workflow_dispatch:
   push:
-    tags: ["v*"]
-  pull_request:
     paths:
       - "distro/**"
+      - "crates/**"
+      - "vendor/**"
+      - "Cargo.*"
       - ".github/workflows/iso.yml"
 
 jobs:

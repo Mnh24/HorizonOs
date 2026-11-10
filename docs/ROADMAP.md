@@ -68,8 +68,8 @@ Goal: a bootable USB image that installs HorizonOS.
 - [x] Installer: disk, user, password, computer name; works without internet
 - [x] Hard-drive setup: BFQ scheduler, `noatime`, compressed swap in memory
 - [x] Wine included for Windows programs
-- [x] Tested in an emulated BIOS PC with 2 GB: live start, install, start from disk
-- [ ] Test UEFI start-up and real hardware
+- [x] Tested in emulated BIOS and UEFI PCs with 2 GB: live start, install, start from disk, Shut down, a Windows program through Wine
+- [ ] Test on real hardware
 - [ ] Graphical installer with language and keyboard choice; install next to Windows
 - [ ] Packages for the Horizon programs, so updates reach installed systems
 - [ ] Boot only the services a desktop needs; preload login files in disk order

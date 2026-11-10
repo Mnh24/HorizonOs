@@ -57,5 +57,8 @@ thunar
 gvfs
 firefox
 
-# Windows apps
+# Windows programs. wine-mono (.NET) and wine-gecko (HTML views) are the parts
+# Wine would otherwise ask to download the first time it runs.
 wine
+wine-mono
+wine-gecko

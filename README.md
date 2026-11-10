@@ -28,12 +28,12 @@ machine or on a PC.
 
 | Works today | Not yet |
 | --- | --- |
-| Install image with a live desktop and an installer; the installed system starts straight to the desktop | Tested on real hardware and with UEFI start-up |
+| Install image with a live desktop and an installer (BIOS and UEFI); the installed system starts straight to the desktop | Tested on real hardware |
 | Desktop: taskbar, wallpaper, Start menu (search, pinned, all apps, Restart, Shut down), quick settings | Running windows in the taskbar; graphical login screen |
 | Windows-style windows: title bar with minimise, maximise and close; `Win` key, `Alt+Tab`, `Win+Arrow` snapping | Wi-Fi, Bluetooth, volume and brightness controls (they are visual only) |
 | Light and dark themes, switching automatically by time of day | Notifications, lock, sleep |
 | Tuned for 2 GB and hard drives: about 360 MB of memory in use at the desktop, compressed swap in memory, hard-drive I/O scheduler, cached app list | Horizon's own apps (Files, Settings, Terminal); the image ships Thunar and Foot for now |
-| Windows programs through Wine (many work, not all) | A browser lighter than Firefox for 2 GB machines |
+| Windows programs through Wine (many work, not all; Notepad tested) | A browser lighter than Firefox for 2 GB machines |
 | Preview mode: the same desktop in an ordinary window, for development | |
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the order these will be built in.
