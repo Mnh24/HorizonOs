@@ -101,7 +101,7 @@ pub fn resolve(mode: Mode, schedule: &Schedule, now: NaiveTime) -> Scheme {
 }
 
 /// The colours of one scheme.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Palette {
     /// Behind everything.
     pub background: Rgb,
@@ -118,6 +118,42 @@ pub struct Palette {
     pub danger: Rgb,
     /// Top and bottom of the default wallpaper gradient.
     pub wallpaper: [Rgb; 3],
+    pub glass: Glass,
+}
+
+/// The see-through "glass" look of panels (see `docs/DESIGN.md`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Glass {
+    /// The colour of the glass.
+    pub tint: Rgb,
+    /// How much the glass hides what is behind it, 0 (clear) to 1 (solid),
+    /// for menus and panels.
+    pub opacity: f32,
+    /// The same for the taskbar, which holds less text.
+    pub bar_opacity: f32,
+    /// The thin bright line around the glass, and how strong it is.
+    pub edge: Rgb,
+    pub edge_opacity: f32,
+    /// How much lighter the glass is at its top edge (0 to 1).
+    pub sheen: f32,
+}
+
+impl Palette {
+    /// The same palette with the glass made solid, for when the user turns
+    /// glass effects off.
+    pub fn solid(self) -> Self {
+        Self {
+            glass: Glass {
+                tint: self.surface,
+                opacity: 1.0,
+                bar_opacity: 1.0,
+                edge: self.border,
+                edge_opacity: 1.0,
+                sheen: 0.0,
+            },
+            ..self
+        }
+    }
 }
 
 pub const LIGHT: Palette = Palette {
@@ -135,6 +171,16 @@ pub const LIGHT: Palette = Palette {
         Rgb(0xD9, 0xD3, 0xEE),
         Rgb(0xFF, 0xD9, 0xB8),
     ],
+    glass: Glass {
+        tint: Rgb(0xF7, 0xF8, 0xFB),
+        // High enough that windows behind a menu do not show through as
+        // clutter: without blur, only the wallpaper should read as glass.
+        opacity: 0.94,
+        bar_opacity: 0.78,
+        edge: Rgb(0xFF, 0xFF, 0xFF),
+        edge_opacity: 0.75,
+        sheen: 0.6,
+    },
 };
 
 pub const DARK: Palette = Palette {
@@ -152,6 +198,16 @@ pub const DARK: Palette = Palette {
         Rgb(0x2A, 0x22, 0x4D),
         Rgb(0x7A, 0x3F, 0x4E),
     ],
+    glass: Glass {
+        tint: Rgb(0x1B, 0x1F, 0x2A),
+        // High enough that windows behind a menu do not show through as
+        // clutter: without blur, only the wallpaper should read as glass.
+        opacity: 0.94,
+        bar_opacity: 0.8,
+        edge: Rgb(0xFF, 0xFF, 0xFF),
+        edge_opacity: 0.16,
+        sheen: 0.06,
+    },
 };
 
 impl Scheme {
@@ -187,9 +243,64 @@ pub mod type_size {
     pub const DISPLAY: f32 = 28.0;
 }
 
+/// Relative luminance (WCAG 2) of a colour given as 0-1 channels.
+fn luminance([r, g, b]: [f32; 3]) -> f32 {
+    let linear = |c: f32| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+/// The contrast ratio (WCAG 2) between two colours: 1 to 21.
+pub fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// The colour of glass `tint` at `opacity` over `behind`.
+pub fn over(tint: Rgb, opacity: f32, behind: [f32; 3]) -> [f32; 3] {
+    let tint = [tint.0, tint.1, tint.2].map(|c| c as f32 / 255.0);
+    [0, 1, 2].map(|i| tint[i] * opacity + behind[i] * (1.0 - opacity))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rgb(c: Rgb) -> [f32; 3] {
+        [c.0, c.1, c.2].map(|v| v as f32 / 255.0)
+    }
+
+    /// Text on glass must stay readable whatever is behind it, even pure
+    /// white or pure black: at least 4.5:1, the WCAG level for normal text.
+    #[test]
+    fn text_on_glass_is_readable_over_anything() {
+        for (name, p) in [("light", LIGHT), ("dark", DARK)] {
+            for behind in [[0.0; 3], [1.0; 3]] {
+                let panel = over(p.glass.tint, p.glass.opacity, behind);
+                for (role, text) in [("text", p.text), ("muted text", p.text_muted)] {
+                    let ratio = contrast(rgb(text), panel);
+                    assert!(ratio >= 4.5, "{name} {role} on panel over {behind:?}: {ratio:.2}");
+                }
+                // The taskbar's own text (the clock) uses the main text colour.
+                let bar = over(p.glass.tint, p.glass.bar_opacity, behind);
+                let ratio = contrast(rgb(p.text), bar);
+                assert!(ratio >= 4.5, "{name} text on taskbar over {behind:?}: {ratio:.2}");
+            }
+        }
+    }
+
+    #[test]
+    fn solid_glass_hides_everything() {
+        let solid = DARK.solid().glass;
+        assert_eq!(solid.opacity, 1.0);
+        assert_eq!(solid.tint, DARK.surface);
+        assert_eq!(contrast([1.0; 3], [0.0; 3]).round(), 21.0);
+    }
 
     fn at(h: u32, m: u32) -> NaiveTime {
         NaiveTime::from_hms_opt(h, m, 0).unwrap()

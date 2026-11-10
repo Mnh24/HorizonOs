@@ -31,16 +31,53 @@ pub fn wallpaper(p: Palette) -> container::Style {
     container::Style::default().background(Background::Gradient(sky.into()))
 }
 
-/// The taskbar: a surface you can faintly see through.
+/// True when the palette's glass is see-through (glass effects are on).
+fn glassy(p: Palette) -> bool {
+    p.glass.opacity < 1.0
+}
+
+/// The fill of a glass surface: the glass tint, lighter at the top-left
+/// where light catches it, and at `opacity` so what is behind shows through.
+fn glass_fill(p: Palette, opacity: f32) -> Background {
+    let g = p.glass;
+    if !glassy(p) {
+        return color(g.tint).into();
+    }
+    let with = |c: Color, a: f32| Color { a, ..c };
+    let shine = with(mix(g.tint, Rgb(0xFF, 0xFF, 0xFF), g.sheen * 0.5), opacity);
+    let glass = with(color(g.tint), opacity);
+    let sheen = gradient::Linear::new(Radians(2.4))
+        .add_stop(0.0, shine)
+        .add_stop(0.4, glass)
+        .add_stop(1.0, glass);
+    Background::Gradient(sheen.into())
+}
+
+/// The thin bright line around glass: light catching the edge.
+fn glass_edge(p: Palette, corner: f32) -> Border {
+    Border {
+        color: alpha(p.glass.edge, p.glass.edge_opacity),
+        width: 1.0,
+        radius: corner.into(),
+    }
+}
+
+/// A control that sits on glass (a tile, the search box): more see-through
+/// than the glass itself, so it reads as part of it.
+fn on_glass(p: Palette, rgb: Rgb) -> Color {
+    if glassy(p) {
+        alpha(rgb, 0.8)
+    } else {
+        color(rgb)
+    }
+}
+
+/// The taskbar.
 pub fn chrome(p: Palette, corner: f32) -> container::Style {
     container::Style {
         text_color: Some(color(p.text)),
-        background: Some(alpha(p.surface, 0.82).into()),
-        border: Border {
-            color: alpha(p.border, 0.6),
-            width: 1.0,
-            radius: corner.into(),
-        },
+        background: Some(glass_fill(p, p.glass.bar_opacity)),
+        border: glass_edge(p, corner),
         ..container::Style::default()
     }
 }
@@ -48,24 +85,20 @@ pub fn chrome(p: Palette, corner: f32) -> container::Style {
 /// The Start menu, quick settings and other things that float above the
 /// desktop.
 ///
-/// Depth comes from the border rather than a
-/// blurred shadow: iced's software renderer repaints shadows outside the
-/// damaged area, so they darken a panel whenever something inside it changes.
+/// Depth comes from the bright edge rather than a blurred shadow: iced's
+/// software renderer repaints shadows outside the damaged area, so they
+/// darken a panel whenever something inside it changes.
 pub fn panel(p: Palette) -> container::Style {
     container::Style {
         text_color: Some(color(p.text)),
-        background: Some(color(p.surface).into()),
-        border: Border {
-            color: color(p.border),
-            width: 1.0,
-            radius: radius::PANEL.into(),
-        },
+        background: Some(glass_fill(p, p.glass.opacity)),
+        border: glass_edge(p, radius::PANEL),
         ..container::Style::default()
     }
 }
 
 pub fn divider(p: Palette) -> container::Style {
-    container::Style::default().background(color(p.border))
+    container::Style::default().background(on_glass(p, p.border))
 }
 
 /// The coloured square that stands in for an app icon. The hue is picked
@@ -124,7 +157,7 @@ pub fn search_box(p: Palette) -> impl Fn(&iced::Theme, button::Status) -> button
                 if hovered {
                     mix(p.surface_alt, p.text, 0.06)
                 } else {
-                    color(p.surface_alt)
+                    on_glass(p, p.surface_alt)
                 }
                 .into(),
             ),
@@ -142,7 +175,7 @@ pub fn tile(p: Palette, on: bool) -> impl Fn(&iced::Theme, button::Status) -> bu
         let background = match (on, hovered) {
             (true, false) => color(p.accent),
             (true, true) => mix(p.accent, p.on_accent, 0.12),
-            (false, false) => color(p.surface_alt),
+            (false, false) => on_glass(p, p.surface_alt),
             (false, true) => mix(p.surface_alt, p.text, 0.08),
         };
         button::Style {
@@ -169,7 +202,7 @@ pub fn search_field(p: Palette) -> impl Fn(&iced::Theme, text_input::Status) -> 
 /// A text field on a panel, such as the Wi-Fi password.
 pub fn password_field(p: Palette) -> impl Fn(&iced::Theme, text_input::Status) -> text_input::Style {
     move |_, status| text_input::Style {
-        background: color(p.surface_alt).into(),
+        background: on_glass(p, p.surface_alt).into(),
         border: Border {
             color: if matches!(status, text_input::Status::Focused { .. }) {
                 color(p.accent)
@@ -189,7 +222,7 @@ pub fn password_field(p: Palette) -> impl Fn(&iced::Theme, text_input::Status) -
 pub fn level(p: Palette) -> impl Fn(&iced::Theme, slider::Status) -> slider::Style {
     move |_, _| slider::Style {
         rail: slider::Rail {
-            backgrounds: (color(p.accent).into(), color(p.surface_alt).into()),
+            backgrounds: (color(p.accent).into(), on_glass(p, p.surface_alt).into()),
             width: 6.0,
             border: border::rounded(radius::PILL),
         },

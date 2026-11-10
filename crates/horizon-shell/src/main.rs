@@ -221,6 +221,7 @@ enum Message {
     LaunchSelected,
     Launch(String),
     CycleMode,
+    ToggleGlass,
     Power(Power),
     /// The system state was read in the background.
     StatusRead(Status),
@@ -418,7 +419,12 @@ impl Shell {
     }
 
     fn palette(&self) -> Palette {
-        self.scheme.palette()
+        let palette = self.scheme.palette();
+        if self.config.appearance.glass {
+            palette
+        } else {
+            palette.solid()
+        }
     }
 
     fn results(&self) -> Vec<&App> {
@@ -800,6 +806,14 @@ impl Shell {
                 if let Some(path) = &self.config_path {
                     if let Err(problem) = self.config.save(path) {
                         return self.notify(format!("Theme not saved: {problem}"));
+                    }
+                }
+            }
+            Message::ToggleGlass => {
+                self.config.appearance.glass = !self.config.appearance.glass;
+                if let Some(path) = &self.config_path {
+                    if let Err(problem) = self.config.save(path) {
+                        self.problem = Some(format!("Not saved: {problem}"));
                     }
                 }
             }

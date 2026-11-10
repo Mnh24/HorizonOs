@@ -56,7 +56,7 @@ The shell implements the taskbar, Start menu (search, pinned, all apps) and
 quick settings. Still to come: the user button, notifications, right-click menus and
 thumbnails of windows on hover.
 
-## Glass style (planned)
+## Glass style
 
 The project owner wants the whole system to have a glass look, like frosted
 glass: the taskbar, Start menu, quick settings, Welcome window and window
@@ -67,14 +67,29 @@ How it will be built, in two steps:
 
 | Step | What it looks like | Needs | When |
 | --- | --- | --- | --- |
-| 1. Clear glass | Translucent panels (about 70 to 80% opaque) tinted with the theme colour, a 1 px light edge on the top and sides, a soft diagonal sheen, rounded corners. What is behind shows through but is not blurred. | Only the shell; works with today's window manager and software rendering | Next design pass |
+| 1. Clear glass | Tinted see-through panels with a 1 px bright edge, a soft diagonal sheen and rounded corners. What is behind shows through but is not blurred. | Only the shell; works with today's window manager and software rendering | **Done** |
 | 2. Frosted glass | The same, with what is behind blurred and slightly brightened, as in the reference picture. | Blur must be drawn by the compositor, the only program that sees what is behind a panel. labwc cannot blur, so this comes with our own compositor, `horizon-comp`, using the Wayland background-effect protocol. | Milestone M4 |
+
+How step 1 is tuned (values in `crates/horizon-core/src/theme.rs`):
+
+| | Light | Dark | Why |
+| --- | --- | --- | --- |
+| Taskbar | 78% opaque | 80% opaque | Only the wallpaper is ever behind it, so it can be the most see-through |
+| Menus, panels, Welcome | 94% opaque | 94% opaque | Windows can be behind them; without blur, more see-through would show their text as clutter |
+| Tiles and cards on glass | 80% opaque | 80% opaque | Read as part of the glass but stay visible |
+| Edge | white, 75% | white, 16% | |
+
+A unit test checks that normal and grey text on every glass surface keeps a
+contrast of at least 4.5:1 even with pure white or pure black behind it.
+The **Glass** switch is at the bottom of quick settings; when it is off,
+every surface is solid. Frosted glass (step 2) will let menus be much more
+see-through, because the blur hides the detail behind them.
 
 Rules that keep it fast on 2 GB machines with old graphics:
 
-- **Glass effects** is a switch in Settings (and quick settings). It is on by
-  default only when the computer has a graphics chip that can blur quickly;
-  otherwise HorizonOS uses step 1 or plain solid panels.
+- **Glass** is a switch in quick settings (and later in Settings). Clear glass
+  costs nothing extra, so it is on by default. Frosted glass will be on by
+  default only when the graphics chip can blur quickly.
 - Blur is drawn once per frame by the compositor, never by each app, and only
   while something behind the panel changes.
 - Text on glass must keep the same contrast as on solid panels: the tint is

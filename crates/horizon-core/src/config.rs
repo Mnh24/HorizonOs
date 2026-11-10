@@ -17,12 +17,30 @@ pub struct Config {
     pub welcome: Welcome,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Appearance {
     pub mode: Mode,
+    /// See-through glass panels. Off gives solid panels, which some people
+    /// find easier to read.
+    #[serde(default = "yes")]
+    pub glass: bool,
     #[serde(flatten)]
     pub schedule: Schedule,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            mode: Mode::default(),
+            glass: true,
+            schedule: Schedule::default(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -123,6 +141,7 @@ mod tests {
         assert_eq!(config.appearance.schedule, Schedule::default());
         assert_eq!(config.taskbar, Taskbar::default());
         assert!(config.welcome.show_at_startup);
+        assert!(config.appearance.glass);
     }
 
     #[test]

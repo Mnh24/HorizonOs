@@ -653,6 +653,17 @@ fn quick_settings(shell: &Shell) -> Element<'_, Message> {
         );
     }
     footer = footer.push(gap::horizontal());
+    let glass = if shell.config.appearance.glass {
+        "Glass: on"
+    } else {
+        "Glass: off"
+    };
+    footer = footer.push(
+        button(text(glass).size(type_size::CAPTION + 1.0).color(color(p.accent)))
+            .padding([space::XS, space::SM])
+            .style(style::ghost(p, false, radius::CONTROL))
+            .on_press(Message::ToggleGlass),
+    );
     if status.bluetooth == Some(true) {
         footer = footer.push(
             button(

@@ -130,6 +130,12 @@ fn main() -> iced::Result {
     .theme(|welcome: &Welcome| welcome.theme.clone())
     .default_font(Font::with_name("Inter"))
     .window_size((760.0, 600.0))
+    // See-through where the glass is (only the title bar stays solid).
+    .transparent(true)
+    .style(|_, _| iced::theme::Style {
+        background_color: Color::TRANSPARENT,
+        text_color: Color::BLACK,
+    })
     .antialiasing(true)
     .run()
 }
@@ -150,6 +156,8 @@ enum Message {
 
 struct Welcome {
     show_at_startup: bool,
+    /// See-through glass, from the appearance settings.
+    glass: bool,
     /// True when running from the install image, so "Install" is offered.
     live: bool,
     scheme: Scheme,
@@ -164,6 +172,7 @@ impl Welcome {
         let scheme = theme::resolve(appearance.mode, &appearance.schedule, Local::now().time());
         Self {
             show_at_startup: config.welcome.show_at_startup,
+            glass: config.appearance.glass,
             live: Path::new("/run/archiso").exists(),
             scheme,
             theme: iced_theme(scheme),
@@ -185,7 +194,11 @@ impl Welcome {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        let p = self.scheme.palette();
+        let p = if self.glass {
+            self.scheme.palette()
+        } else {
+            self.scheme.palette().solid()
+        };
         let muted = color(p.text_muted);
 
         let header = column![
@@ -331,7 +344,7 @@ impl Welcome {
         .height(Fill)
         .style(move |_| container::Style {
             text_color: Some(color(p.text)),
-            background: Some(color(p.background).into()),
+            background: Some(glass_fill(p)),
             ..container::Style::default()
         })
         .into()
@@ -383,9 +396,32 @@ fn mix(a: Rgb, b: Rgb, t: f32) -> Color {
     )
 }
 
+/// The window's glass: the tint, lighter at the top-left, see-through.
+fn glass_fill(p: Palette) -> Background {
+    let g = p.glass;
+    if g.opacity >= 1.0 {
+        return color(p.background).into();
+    }
+    let with = |c: Color| Color { a: g.opacity, ..c };
+    let sheen = iced::gradient::Linear::new(iced::Radians(2.4))
+        .add_stop(0.0, with(mix(g.tint, Rgb(0xFF, 0xFF, 0xFF), g.sheen * 0.5)))
+        .add_stop(0.4, with(color(g.tint)))
+        .add_stop(1.0, with(color(g.tint)));
+    Background::Gradient(sheen.into())
+}
+
+/// A card on the glass: a little more solid than the glass itself.
+fn on_glass(p: Palette, rgb: Rgb) -> Color {
+    if p.glass.opacity < 1.0 {
+        Color { a: 0.8, ..color(rgb) }
+    } else {
+        color(rgb)
+    }
+}
+
 fn card(p: Palette) -> container::Style {
     container::Style {
-        background: Some(color(p.surface).into()),
+        background: Some(on_glass(p, p.surface).into()),
         border: Border {
             color: color(p.border),
             width: 1.0,
@@ -402,7 +438,7 @@ fn card_button(p: Palette) -> impl Fn(&Theme, button::Status) -> button::Style {
             background: Some(Background::Color(if hovered {
                 mix(p.surface, p.text, 0.06)
             } else {
-                color(p.surface)
+                on_glass(p, p.surface)
             })),
             text_color: color(p.text),
             border: Border {

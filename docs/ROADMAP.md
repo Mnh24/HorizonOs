@@ -97,9 +97,10 @@ Requested by the project owner: a glass look across the system, like the
 reference picture of frosted Windows panels. Details in
 [DESIGN.md](DESIGN.md#glass-style-planned).
 
-- [ ] Clear glass: translucent taskbar, Start menu, quick settings and Welcome window with a light edge and sheen (shell only, works today)
-- [ ] Glass tints for light and dark themes, checked for text contrast
-- [ ] "Glass effects" switch, off on computers whose graphics cannot keep up
+- [x] Clear glass: see-through taskbar, Start menu, quick settings and Welcome window with a bright edge and sheen
+- [x] Glass tints for light and dark themes, checked for text contrast by a test
+- [x] Glass on/off switch in quick settings
+- [ ] Turn frosted glass off automatically on computers whose graphics cannot keep up
 - [ ] Frosted glass: blur behind panels and window title bars, drawn by `horizon-comp` (M4)
 - [ ] Glass window title bars, matching the panels (M4)
 
