@@ -131,6 +131,10 @@ pub struct Glass {
     pub opacity: f32,
     /// The same for the taskbar, which holds less text.
     pub bar_opacity: f32,
+    /// The same two when the compositor blurs what is behind the glass
+    /// (frosted glass): blur hides detail, so the glass can be clearer.
+    pub frosted_opacity: f32,
+    pub frosted_bar_opacity: f32,
     /// The thin bright line around the glass, and how strong it is.
     pub edge: Rgb,
     pub edge_opacity: f32,
@@ -139,6 +143,19 @@ pub struct Glass {
 }
 
 impl Palette {
+    /// The palette for frosted glass, when the compositor blurs behind it.
+    pub fn frosted(self) -> Self {
+        let glass = self.glass;
+        Self {
+            glass: Glass {
+                opacity: glass.frosted_opacity,
+                bar_opacity: glass.frosted_bar_opacity,
+                ..glass
+            },
+            ..self
+        }
+    }
+
     /// The same palette with the glass made solid, for when the user turns
     /// glass effects off.
     pub fn solid(self) -> Self {
@@ -147,6 +164,8 @@ impl Palette {
                 tint: self.surface,
                 opacity: 1.0,
                 bar_opacity: 1.0,
+                frosted_opacity: 1.0,
+                frosted_bar_opacity: 1.0,
                 edge: self.border,
                 edge_opacity: 1.0,
                 sheen: 0.0,
@@ -177,6 +196,8 @@ pub const LIGHT: Palette = Palette {
         // clutter: without blur, only the wallpaper should read as glass.
         opacity: 0.94,
         bar_opacity: 0.78,
+        frosted_opacity: 0.78,
+        frosted_bar_opacity: 0.66,
         edge: Rgb(0xFF, 0xFF, 0xFF),
         edge_opacity: 0.75,
         sheen: 0.6,
@@ -204,6 +225,8 @@ pub const DARK: Palette = Palette {
         // clutter: without blur, only the wallpaper should read as glass.
         opacity: 0.94,
         bar_opacity: 0.8,
+        frosted_opacity: 0.78,
+        frosted_bar_opacity: 0.66,
         edge: Rgb(0xFF, 0xFF, 0xFF),
         edge_opacity: 0.16,
         sheen: 0.06,
@@ -290,6 +313,34 @@ mod tests {
                 let bar = over(p.glass.tint, p.glass.bar_opacity, behind);
                 let ratio = contrast(rgb(p.text), bar);
                 assert!(ratio >= 4.5, "{name} text on taskbar over {behind:?}: {ratio:.2}");
+            }
+        }
+    }
+
+    /// Frosted glass: the blur removes detail, so the glass is clearer. Main
+    /// text keeps 4.5:1 and grey hint text 3:1 (the level for secondary and
+    /// large text) even over pure white or pure black.
+    #[test]
+    fn text_on_frosted_glass_is_readable_over_anything() {
+        for (name, p) in [("light", LIGHT.frosted()), ("dark", DARK.frosted())] {
+            for behind in [[0.0; 3], [1.0; 3]] {
+                let panel = over(p.glass.tint, p.glass.opacity, behind);
+                let ratio = contrast(rgb(p.text), panel);
+                assert!(
+                    ratio >= 4.5,
+                    "{name} text on frosted panel over {behind:?}: {ratio:.2}"
+                );
+                let ratio = contrast(rgb(p.text_muted), panel);
+                assert!(
+                    ratio >= 3.0,
+                    "{name} muted text on frosted panel over {behind:?}: {ratio:.2}"
+                );
+                let bar = over(p.glass.tint, p.glass.bar_opacity, behind);
+                let ratio = contrast(rgb(p.text), bar);
+                assert!(
+                    ratio >= 4.5,
+                    "{name} text on frosted taskbar over {behind:?}: {ratio:.2}"
+                );
             }
         }
     }

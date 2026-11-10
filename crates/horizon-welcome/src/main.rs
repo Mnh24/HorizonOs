@@ -194,10 +194,13 @@ impl Welcome {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        let p = if self.glass {
-            self.scheme.palette()
-        } else {
+        let p = if !self.glass {
             self.scheme.palette().solid()
+        } else if std::env::var("HORIZON_FROSTED").as_deref() == Ok("1") {
+            // The compositor blurs behind our glass.
+            self.scheme.palette().frosted()
+        } else {
+            self.scheme.palette()
         };
         let muted = color(p.text_muted);
 

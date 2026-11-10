@@ -1,0 +1,78 @@
+//! The control socket, `$XDG_RUNTIME_DIR/horizon-comp.sock`.
+//!
+//! One command per connection, one line each:
+//!
+//! - `screenshot <path>`: save the next frame as a PNG file. The answer,
+//!   `ok` or `error: ...`, comes once the file is written.
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
+use std::{env, fs};
+
+use smithay::reexports::calloop::generic::Generic;
+use smithay::reexports::calloop::{EventLoop, Interest, Mode, PostAction};
+
+use crate::state::Horizon;
+
+pub fn socket_path() -> Result<PathBuf, String> {
+    env::var_os("XDG_RUNTIME_DIR")
+        .map(|dir| PathBuf::from(dir).join("horizon-comp.sock"))
+        .ok_or_else(|| "XDG_RUNTIME_DIR is not set".to_string())
+}
+
+pub fn listen(event_loop: &EventLoop<Horizon>) -> Result<(), String> {
+    let path = socket_path()?;
+    // Left behind if an earlier run crashed.
+    let _ = fs::remove_file(&path);
+    let listener = UnixListener::bind(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    event_loop
+        .handle()
+        .insert_source(
+            Generic::new(listener, Interest::READ, Mode::Level),
+            |_, listener, state| {
+                while let Ok((stream, _)) = listener.accept() {
+                    handle(state, stream);
+                }
+                Ok(PostAction::Continue)
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn handle(state: &mut Horizon, stream: UnixStream) {
+    let _ = stream.set_nonblocking(false);
+    let mut line = String::new();
+    if BufReader::new(&stream).read_line(&mut line).is_err() {
+        return;
+    }
+    let mut reply = stream;
+    match line.trim().split_once(' ') {
+        Some(("screenshot", path)) if !path.is_empty() => {
+            state.screenshots.push((PathBuf::from(path), reply));
+            state.needs_redraw = true;
+        }
+        _ => {
+            let _ = writeln!(reply, "error: unknown command");
+        }
+    }
+}
+
+/// `horizon-comp --screenshot PATH`: asks the running compositor for a
+/// screenshot and waits for it.
+pub fn screenshot(path: &str) -> Result<(), String> {
+    let path = std::path::absolute(path).map_err(|e| e.to_string())?;
+    let mut stream =
+        UnixStream::connect(socket_path()?).map_err(|e| format!("is horizon-comp running? {e}"))?;
+    writeln!(stream, "screenshot {}", path.display()).map_err(|e| e.to_string())?;
+    let mut answer = String::new();
+    BufReader::new(stream)
+        .read_line(&mut answer)
+        .map_err(|e| e.to_string())?;
+    match answer.trim() {
+        "ok" => Ok(()),
+        other => Err(other.to_string()),
+    }
+}

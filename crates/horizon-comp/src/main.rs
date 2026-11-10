@@ -1,0 +1,133 @@
+//! horizon-comp: the HorizonOS compositor.
+//!
+//! It shows app windows and the HorizonOS shell, and draws frosted glass
+//! behind the shell's panels. See `docs/COMPOSITOR.md` for what works so far.
+
+mod backend;
+mod blur;
+mod control;
+mod input;
+mod render;
+mod state;
+
+use std::process::{Command, Stdio};
+
+const USAGE: &str = "\
+horizon-comp: the HorizonOS compositor (early version)
+
+Usage:
+  horizon-comp [--window | --headless WIDTHxHEIGHT] [-- COMMAND...]
+  horizon-comp --screenshot FILE.png
+
+  --window        Run in a window on the current desktop (the default when
+                  a desktop is running)
+  --headless WxH  Run with no screen at all, for tests; see the picture
+                  with --screenshot
+  --screenshot    Save what the running compositor shows as a PNG file
+  -- COMMAND      Start COMMAND once ready, for example: -- horizon-shell --session
+
+Set HORIZON_BLUR=0 to turn frosted glass off.
+";
+
+/// The commands programs started from here should see.
+static ENVIRONMENT: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
+
+/// Starts `command` (run by `sh`) as a program of this desktop.
+pub fn spawn(command: &str) {
+    let mut process = Command::new("sh");
+    process.args(["-c", command]).stdin(Stdio::null());
+    for (key, value) in ENVIRONMENT.get().into_iter().flatten() {
+        process.env(key, value);
+    }
+    if let Err(problem) = process.spawn() {
+        eprintln!("horizon-comp: could not start '{command}': {problem}");
+    }
+}
+
+enum Backend {
+    Window,
+    Headless(i32, i32),
+}
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let mut backend = None;
+    let mut command: Vec<String> = Vec::new();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return;
+            }
+            "--screenshot" => {
+                let Some(path) = args.next() else {
+                    fail("--screenshot needs a file name");
+                };
+                if let Err(problem) = control::screenshot(&path) {
+                    fail(&problem);
+                }
+                return;
+            }
+            "--window" => backend = Some(Backend::Window),
+            "--headless" => {
+                let size = args.next().unwrap_or_default();
+                let parsed = size
+                    .split_once('x')
+                    .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
+                    .filter(|&(w, h): &(i32, i32)| w > 0 && h > 0);
+                let Some((w, h)) = parsed else {
+                    fail("--headless needs a size such as 1280x800");
+                };
+                backend = Some(Backend::Headless(w, h));
+            }
+            "--" => command = args.by_ref().collect(),
+            other => fail(&format!("unknown option '{other}'")),
+        }
+    }
+    let on_desktop = std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some();
+    let backend = match backend {
+        Some(backend) => backend,
+        None if on_desktop => Backend::Window,
+        None => fail(
+            "running directly on the screen is not ready yet; use --window inside a desktop \
+             or --headless for tests",
+        ),
+    };
+
+    let command = command.join(" ");
+    let after_start = move |state: &state::Horizon, blur: bool| {
+        let mut env = vec![
+            (
+                "WAYLAND_DISPLAY".to_string(),
+                state.socket_name.to_string_lossy().into_owned(),
+            ),
+            ("XDG_SESSION_TYPE".to_string(), "wayland".to_string()),
+        ];
+        // Tells the shell its glass is frosted, so it can be more see-through.
+        if blur {
+            env.push(("HORIZON_FROSTED".to_string(), "1".to_string()));
+        }
+        let _ = ENVIRONMENT.set(env);
+        eprintln!(
+            "horizon-comp: ready on {} (frosted glass {})",
+            state.socket_name.to_string_lossy(),
+            if blur { "on" } else { "off" }
+        );
+        if !command.is_empty() {
+            spawn(&command);
+        }
+    };
+
+    let result = match backend {
+        Backend::Window => backend::windowed(after_start),
+        Backend::Headless(w, h) => backend::headless((w, h), after_start),
+    };
+    if let Err(problem) = result {
+        fail(&problem);
+    }
+}
+
+fn fail(problem: &str) -> ! {
+    eprintln!("horizon-comp: {problem}");
+    std::process::exit(1);
+}

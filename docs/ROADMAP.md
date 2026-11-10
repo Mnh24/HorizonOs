@@ -82,13 +82,17 @@ Goal: a bootable USB image that installs HorizonOS.
 
 ## M4: Our own compositor
 
-Goal: window management designed for Horizon rather than borrowed.
+Goal: window management designed for Horizon rather than borrowed, and
+frosted glass. Details in [COMPOSITOR.md](COMPOSITOR.md).
 
-- [ ] `horizon-comp` on Smithay: windows, input, multi-monitor, Xwayland
-- [ ] Window title bars with minimise, maximise and close at the top right
-- [ ] Snapping by drag to screen edges and by `Win+Arrow`
+- [x] Stage 1: `horizon-comp` on Smithay: app windows, the shell's layer surfaces, keyboard and mouse, `Win`, `Alt+Tab`, `Alt+F4`
+- [x] Stage 1: frosted glass behind the shell's panels (dual Kawase blur, OpenGL ES 2.0)
+- [x] Stage 1: runs in a window (development) and off screen with screenshots (tests)
+- [ ] Stage 2: runs directly on PC hardware (DRM/KMS, libinput, seat management), mouse cursor, several screens
+- [ ] Stage 2: taskbar window list (`wlr-foreign-toplevel-management`), screenshots for other programs (`wlr-screencopy`), Xwayland
+- [ ] Stage 3: glass window title bars with minimise, maximise and close; dragging, resizing, snapping
+- [ ] Stage 3: only redraw what changed; animations; replace labwc in the image
 - [ ] Workspaces and an overview
-- [ ] Animations, shadows, and the frosted-glass blur drawn by the compositor
 - [ ] Fractional scaling and HiDPI polish
 
 ## Glass design
@@ -101,7 +105,8 @@ reference picture of frosted Windows panels. Details in
 - [x] Glass tints for light and dark themes, checked for text contrast by a test
 - [x] Glass on/off switch in quick settings
 - [ ] Turn frosted glass off automatically on computers whose graphics cannot keep up
-- [ ] Frosted glass: blur behind panels and window title bars, drawn by `horizon-comp` (M4)
+- [x] Frosted glass behind the shell's panels, drawn by `horizon-comp` (M4 stage 1)
+- [ ] Frosted glass in the installed system (when `horizon-comp` replaces labwc, M4 stage 3)
 - [ ] Glass window title bars, matching the panels (M4)
 
 ## M5: Core apps

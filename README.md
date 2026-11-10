@@ -75,6 +75,8 @@ Useful options: `--session`, `--mode light|dark|auto` and
 | --- | --- |
 | `crates/horizon-core` | Design tokens, configuration, and the app catalog with its cache. No UI or display-server code. |
 | `crates/horizon-shell` | The desktop shell, built with [iced](https://iced.rs). |
+| `crates/horizon-comp` | Our own compositor, with frosted glass. Early: runs in a window or off screen; see [docs/COMPOSITOR.md](docs/COMPOSITOR.md). |
+| `crates/horizon-welcome` | The Welcome window. |
 | `crates/horizon-session` | Starts the compositor, then the shell, and keeps the shell running. |
 | `distro/` | Everything for the install image: build script, package list, installer, window-manager settings. |
 | `vendor/` | Third-party code with a small change we need; see `vendor/README.md`. |

@@ -68,7 +68,7 @@ How it will be built, in two steps:
 | Step | What it looks like | Needs | When |
 | --- | --- | --- | --- |
 | 1. Clear glass | Tinted see-through panels with a 1 px bright edge, a soft diagonal sheen and rounded corners. What is behind shows through but is not blurred. | Only the shell; works with today's window manager and software rendering | **Done** |
-| 2. Frosted glass | The same, with what is behind blurred and slightly brightened, as in the reference picture. | Blur must be drawn by the compositor, the only program that sees what is behind a panel. labwc cannot blur, so this comes with our own compositor, `horizon-comp`, using the Wayland background-effect protocol. | Milestone M4 |
+| 2. Frosted glass | The same, with what is behind blurred, as in the reference picture. | Blur must be drawn by the compositor, the only program that sees what is behind a panel. labwc cannot blur, so this comes with our own compositor, `horizon-comp`. | **Working in `horizon-comp`** (see [COMPOSITOR.md](COMPOSITOR.md)); in the installed system once it replaces labwc |
 
 How step 1 is tuned (values in `crates/horizon-core/src/theme.rs`):
 

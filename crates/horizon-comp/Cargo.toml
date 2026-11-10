@@ -1,0 +1,13 @@
+[package]
+name = "horizon-comp"
+description = "The HorizonOS compositor: draws windows and the shell, with frosted glass."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+png = "0.17"
+
+[dependencies.smithay]
+version = "0.7"
+default-features = false
+features = ["backend_winit", "backend_egl", "renderer_gl", "wayland_frontend", "desktop"]

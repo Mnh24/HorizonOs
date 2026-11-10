@@ -420,10 +420,12 @@ impl Shell {
 
     fn palette(&self) -> Palette {
         let palette = self.scheme.palette();
-        if self.config.appearance.glass {
-            palette
-        } else {
+        if !self.config.appearance.glass {
             palette.solid()
+        } else if frosted() {
+            palette.frosted()
+        } else {
+            palette
         }
     }
 
@@ -851,6 +853,12 @@ impl Shell {
             }),
         ])
     }
+}
+
+/// True when the compositor blurs what is behind the shell's glass
+/// (horizon-comp sets `HORIZON_FROSTED=1` for the programs it starts).
+fn frosted() -> bool {
+    std::env::var("HORIZON_FROSTED").as_deref() == Ok("1")
 }
 
 /// Runs `work` on its own thread, so slow system tools never freeze the
