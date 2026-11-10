@@ -56,6 +56,33 @@ The shell implements the taskbar, Start menu (search, pinned, all apps) and
 quick settings. Still to come: running apps in the taskbar, the user and power
 buttons, notifications and window controls.
 
+## Glass style (planned)
+
+The project owner wants the whole system to have a glass look, like frosted
+glass: the taskbar, Start menu, quick settings, Welcome window and window
+title bars let the wallpaper and windows behind them show through, softly
+blurred, with a thin bright edge and a faint sheen across the top.
+
+How it will be built, in two steps:
+
+| Step | What it looks like | Needs | When |
+| --- | --- | --- | --- |
+| 1. Clear glass | Translucent panels (about 70 to 80% opaque) tinted with the theme colour, a 1 px light edge on the top and sides, a soft diagonal sheen, rounded corners. What is behind shows through but is not blurred. | Only the shell; works with today's window manager and software rendering | Next design pass |
+| 2. Frosted glass | The same, with what is behind blurred and slightly brightened, as in the reference picture. | Blur must be drawn by the compositor, the only program that sees what is behind a panel. labwc cannot blur, so this comes with our own compositor, `horizon-comp`, using the Wayland background-effect protocol. | Milestone M4 |
+
+Rules that keep it fast on 2 GB machines with old graphics:
+
+- **Glass effects** is a switch in Settings (and quick settings). It is on by
+  default only when the computer has a graphics chip that can blur quickly;
+  otherwise HorizonOS uses step 1 or plain solid panels.
+- Blur is drawn once per frame by the compositor, never by each app, and only
+  while something behind the panel changes.
+- Text on glass must keep the same contrast as on solid panels: the tint is
+  strong enough that text never depends on what is behind it. Each theme's
+  glass tint is checked against the text colours.
+- Light and dark themes both get a glass version; the accent colour shows
+  through the tint of active buttons.
+
 ## Colour
 
 Two schemes with the same roles. The source of truth is

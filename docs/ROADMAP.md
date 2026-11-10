@@ -85,8 +85,20 @@ Goal: window management designed for Horizon rather than borrowed.
 - [ ] Window title bars with minimise, maximise and close at the top right
 - [ ] Snapping by drag to screen edges and by `Win+Arrow`
 - [ ] Workspaces and an overview
-- [ ] Animations, blur and shadows drawn by the compositor
+- [ ] Animations, shadows, and the frosted-glass blur drawn by the compositor
 - [ ] Fractional scaling and HiDPI polish
+
+## Glass design
+
+Requested by the project owner: a glass look across the system, like the
+reference picture of frosted Windows panels. Details in
+[DESIGN.md](DESIGN.md#glass-style-planned).
+
+- [ ] Clear glass: translucent taskbar, Start menu, quick settings and Welcome window with a light edge and sheen (shell only, works today)
+- [ ] Glass tints for light and dark themes, checked for text contrast
+- [ ] "Glass effects" switch, off on computers whose graphics cannot keep up
+- [ ] Frosted glass: blur behind panels and window title bars, drawn by `horizon-comp` (M4)
+- [ ] Glass window title bars, matching the panels (M4)
 
 ## M5: Core apps
 
