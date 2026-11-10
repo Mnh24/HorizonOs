@@ -33,7 +33,7 @@ These two shape every milestone below.
 Goal: log in to "Horizon" on a real machine and use it.
 
 - [ ] Verify the interim compositor (`cosmic-comp`) runs standalone with our shell; choose another if not
-- [ ] Shell surfaces as layer-shell surfaces (bar, dock, launcher, quick settings)
+- [ ] Shell surfaces as layer-shell surfaces (taskbar, Start menu, quick settings)
 - [ ] Taskbar shows running apps and focuses or starts them
 - [ ] Windows keyboard shortcuts: `Win` (Start), `Alt+Tab`, `Win+D` (show desktop), `Win+E` (Files), `Win+L` (lock), `Alt+F4`
 - [ ] Wallpaper surface, with a user-chosen image
