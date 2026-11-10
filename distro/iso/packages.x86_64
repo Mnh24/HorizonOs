@@ -42,6 +42,9 @@ sof-firmware
 pipewire
 pipewire-pulse
 wireplumber
+# Lets the sound service run at high priority, so audio does not crackle
+# when the computer is busy
+rtkit
 
 # Graphics and the desktop session
 mesa

@@ -109,6 +109,21 @@ network work.
 
 ![Windows Notepad running through Wine](images/wine-notepad.png)
 
+## The Welcome window
+
+The Welcome window opens when the desktop starts. It has shortcuts to the
+installer, files, browser and terminal, a **Set up gaming** button (installs
+Steam; needs internet), and links to the **WordCraft**, **GridCraft** and
+**DeckCraft** office apps. Those are not built in because they are still in
+early development: open a website, go to *Releases*, and download the Linux
+`.AppImage` file. LibreOffice is already installed for Word, Excel and
+PowerPoint files.
+
+Untick *Show this window when the desktop starts* to stop it opening. It
+stays in the Start menu as **Welcome**.
+
+![The Welcome window](images/welcome.png)
+
 ## Keyboard shortcuts
 
 | Keys | Action |
@@ -120,6 +135,9 @@ network work.
 | `Win+Up` | Maximise the window |
 | `Win+E` | File manager |
 | `Win+T` | Terminal |
+| `Print Screen` | Screenshot of the whole screen, saved in Pictures/Screenshots |
+| `Win+Shift+S` | Screenshot of an area you pick |
+| `Ctrl+Shift+Esc` | Task manager |
 
 ## Known limits of this version
 
