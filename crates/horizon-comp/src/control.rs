@@ -51,7 +51,7 @@ fn handle(state: &mut Horizon, stream: UnixStream) {
     let mut reply = stream;
     match line.trim().split_once(' ') {
         Some(("screenshot", path)) if !path.is_empty() => {
-            state.screenshots.push((PathBuf::from(path), reply));
+            state.screenshots.push((PathBuf::from(path), Some(reply)));
             state.needs_redraw = true;
         }
         _ => {

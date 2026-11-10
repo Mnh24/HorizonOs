@@ -3,13 +3,14 @@
 
 use smithay::backend::input::{
     AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState,
-    KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
+    KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
 };
 use smithay::input::keyboard::{FilterResult, Keysym};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent};
-use smithay::utils::SERIAL_COUNTER;
+use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 
 use crate::state::Horizon;
+use crate::windows::Side;
 
 /// Keys the desktop handles itself, as on Windows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +23,18 @@ pub enum Shortcut {
     NextWindow,
     /// Ctrl+Alt+Backspace: leave the desktop.
     Quit,
+    /// Win+Left and Win+Right: fill half the screen.
+    Snap(Side),
+    /// Win+Up: maximise or restore.
+    Maximize,
+    /// Win+Down: minimise.
+    Minimize,
+    /// Win+E, Win+T, Ctrl+Shift+Esc: open Files, a terminal, the task manager.
+    Run(&'static str),
+    /// Print Screen: save a screenshot in Pictures/Screenshots.
+    Screenshot,
+    /// Ctrl+Alt+F1 to F12: switch to that text console (on real hardware).
+    Console(i32),
 }
 
 impl Horizon {
@@ -52,6 +65,36 @@ impl Horizon {
                         }
                         if pressed {
                             state.super_alone = false;
+                            let ctrl_alt = modifiers.ctrl && modifiers.alt;
+                            if ctrl_alt {
+                                let raw = sym.raw();
+                                if (Keysym::XF86_Switch_VT_1.raw()..=Keysym::XF86_Switch_VT_12.raw())
+                                    .contains(&raw)
+                                {
+                                    let console = (raw - Keysym::XF86_Switch_VT_1.raw() + 1) as i32;
+                                    return FilterResult::Intercept(Shortcut::Console(console));
+                                }
+                            }
+                            if modifiers.logo {
+                                let shortcut = match sym {
+                                    Keysym::Left => Some(Shortcut::Snap(Side::Left)),
+                                    Keysym::Right => Some(Shortcut::Snap(Side::Right)),
+                                    Keysym::Up => Some(Shortcut::Maximize),
+                                    Keysym::Down => Some(Shortcut::Minimize),
+                                    Keysym::e | Keysym::E => Some(Shortcut::Run("thunar")),
+                                    Keysym::t | Keysym::T => Some(Shortcut::Run("foot")),
+                                    _ => None,
+                                };
+                                if let Some(shortcut) = shortcut {
+                                    return FilterResult::Intercept(shortcut);
+                                }
+                            }
+                            if modifiers.ctrl && modifiers.shift && sym == Keysym::Escape {
+                                return FilterResult::Intercept(Shortcut::Run("xfce4-taskmanager"));
+                            }
+                            if sym == Keysym::Print {
+                                return FilterResult::Intercept(Shortcut::Screenshot);
+                            }
                             if modifiers.alt && sym == Keysym::F4 {
                                 return FilterResult::Intercept(Shortcut::Close);
                             }
@@ -68,6 +111,22 @@ impl Horizon {
                 if let Some(shortcut) = shortcut {
                     self.shortcut(shortcut);
                 }
+            }
+            InputEvent::PointerMotion { event } => {
+                let pointer = self.seat.get_pointer().expect("a pointer is added at start");
+                let position = self.clamp_to_screens(pointer.current_location() + event.delta());
+                let under = self.surface_under(position);
+                pointer.motion(
+                    self,
+                    under,
+                    &MotionEvent {
+                        location: position,
+                        serial: SERIAL_COUNTER.next_serial(),
+                        time: event.time_msec(),
+                    },
+                );
+                pointer.frame(self);
+                self.needs_redraw = true;
             }
             InputEvent::PointerMotionAbsolute { event } => {
                 let Some(output) = self.output() else {
@@ -148,6 +207,40 @@ impl Horizon {
         }
     }
 
+    /// Keeps the pointer on the screens.
+    fn clamp_to_screens(&self, position: Point<f64, Logical>) -> Point<f64, Logical> {
+        let screens: Vec<_> = self
+            .space
+            .outputs()
+            .filter_map(|o| self.space.output_geometry(o))
+            .collect();
+        if screens.iter().any(|g| g.to_f64().contains(position)) || screens.is_empty() {
+            return position;
+        }
+        // Outside every screen: move it to the nearest point of the nearest one.
+        let clamp = |g: &smithay::utils::Rectangle<i32, Logical>| {
+            let g = g.to_f64();
+            let x = position.x.clamp(g.loc.x, g.loc.x + g.size.w - 1.0);
+            let y = position.y.clamp(g.loc.y, g.loc.y + g.size.h - 1.0);
+            Point::<f64, Logical>::from((x, y))
+        };
+        screens
+            .iter()
+            .map(clamp)
+            .min_by(|a, b| {
+                let distance =
+                    |p: &Point<f64, Logical>| (p.x - position.x).powi(2) + (p.y - position.y).powi(2);
+                distance(a).total_cmp(&distance(b))
+            })
+            .unwrap_or(position)
+    }
+
+    /// The window that has the keyboard.
+    pub fn focused_window(&self) -> Option<smithay::desktop::Window> {
+        let focus = self.keyboard().current_focus()?;
+        self.window_for(&focus)
+    }
+
     pub fn shortcut(&mut self, shortcut: Shortcut) {
         match shortcut {
             Shortcut::Start => crate::spawn("horizon-shell --toggle start"),
@@ -166,6 +259,42 @@ impl Horizon {
                 self.focus_window(next.as_ref());
             }
             Shortcut::Quit => self.loop_signal.stop(),
+            Shortcut::Snap(side) => {
+                if let Some(window) = self.focused_window() {
+                    self.snap(&window, side);
+                }
+            }
+            Shortcut::Maximize => {
+                if let Some(window) = self.focused_window() {
+                    let on = !Horizon::is_maximized(&window);
+                    self.maximize(&window, on);
+                }
+            }
+            Shortcut::Minimize => {
+                if let Some(window) = self.focused_window() {
+                    self.minimize(&window);
+                }
+            }
+            Shortcut::Run(command) => crate::spawn(command),
+            Shortcut::Screenshot => {
+                let pictures = std::env::var_os("HOME").map(|home| {
+                    std::path::PathBuf::from(home)
+                        .join("Pictures")
+                        .join("Screenshots")
+                });
+                if let Some(dir) = pictures {
+                    if std::fs::create_dir_all(&dir).is_ok() {
+                        let name = format!("Screenshot {}.png", crate::timestamp());
+                        self.screenshots.push((dir.join(name), None));
+                        self.needs_redraw = true;
+                    }
+                }
+            }
+            Shortcut::Console(number) => {
+                if let Some(switch) = self.switch_console.as_mut() {
+                    switch(number);
+                }
+            }
         }
     }
 }

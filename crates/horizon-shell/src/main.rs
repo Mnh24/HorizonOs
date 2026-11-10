@@ -859,6 +859,8 @@ impl Shell {
 /// (horizon-comp sets `HORIZON_FROSTED=1` for the programs it starts).
 fn frosted() -> bool {
     std::env::var("HORIZON_FROSTED").as_deref() == Ok("1")
+        || std::env::var_os("XDG_RUNTIME_DIR")
+            .is_some_and(|dir| std::path::Path::new(&dir).join("horizon-frosted").exists())
 }
 
 /// Runs `work` on its own thread, so slow system tools never freeze the

@@ -196,7 +196,10 @@ impl Welcome {
     fn view(&self) -> Element<'_, Message> {
         let p = if !self.glass {
             self.scheme.palette().solid()
-        } else if std::env::var("HORIZON_FROSTED").as_deref() == Ok("1") {
+        } else if std::env::var("HORIZON_FROSTED").as_deref() == Ok("1")
+            || std::env::var_os("XDG_RUNTIME_DIR")
+                .is_some_and(|dir| std::path::Path::new(&dir).join("horizon-frosted").exists())
+        {
             // The compositor blurs behind our glass.
             self.scheme.palette().frosted()
         } else {

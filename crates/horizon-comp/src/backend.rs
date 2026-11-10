@@ -43,9 +43,9 @@ fn new_output(state: &mut Horizon, name: &str, size: (i32, i32), transform: Tran
     output
 }
 
-/// After a frame: tell programs it was shown, so they draw the next one;
-/// tidy up; save any screenshots asked for.
-fn after_frame(state: &mut Horizon, output: &Output, saved: Option<Result<Vec<u8>, String>>) {
+/// After a frame: tell programs it was shown, so they draw the next one,
+/// and tidy up.
+pub(crate) fn frame_done(state: &mut Horizon, output: &Output) {
     let time = state.start_time.elapsed();
     for window in state.space.elements() {
         window.send_frame(output, time, Some(Duration::ZERO), |_, _| Some(output.clone()));
@@ -59,28 +59,38 @@ fn after_frame(state: &mut Horizon, output: &Output, saved: Option<Result<Vec<u8
     }
     state.space.refresh();
     state.popups.cleanup();
+    let _ = state.display_handle.flush_clients();
+}
 
+/// Saves every screenshot asked for from one frame's pixels.
+pub(crate) fn save_screenshots(state: &mut Horizon, result: Result<(Vec<u8>, (i32, i32)), String>) {
+    for (path, reply) in state.screenshots.drain(..) {
+        let answer = match &result {
+            Ok((pixels, (w, h))) => write_png(&path, *w as u32, *h as u32, pixels).map(|()| "ok".to_string()),
+            Err(problem) => Err(problem.clone()),
+        };
+        let line = answer.unwrap_or_else(|problem| format!("error: {problem}"));
+        match reply {
+            Some(mut reply) => {
+                let _ = writeln!(reply, "{line}");
+            }
+            None if line != "ok" => eprintln!("horizon-comp: screenshot not saved: {line}"),
+            None => {}
+        }
+    }
+}
+
+fn after_frame(state: &mut Horizon, output: &Output, saved: Option<Result<Vec<u8>, String>>) {
+    frame_done(state, output);
     if let Some(result) = saved {
         let size = output.current_mode().map(|m| m.size).unwrap_or_default();
-        for (path, mut reply) in state.screenshots.drain(..) {
-            let answer = match &result {
-                Ok(pixels) => {
-                    write_png(&path, size.w as u32, size.h as u32, pixels).map(|()| "ok".to_string())
-                }
-                Err(problem) => Err(problem.clone()),
-            };
-            let line = match answer {
-                Ok(ok) => ok,
-                Err(problem) => format!("error: {problem}"),
-            };
-            let _ = writeln!(reply, "{line}");
-        }
+        save_screenshots(state, result.map(|pixels| (pixels, (size.w, size.h))));
     }
     let _ = state.display_handle.flush_clients();
 }
 
 /// Reads back what was just drawn into `target`, as top-down RGBA rows.
-fn read_pixels(
+pub(crate) fn read_pixels(
     renderer: &mut GlesRenderer,
     target: &GlesTarget<'_>,
     size: (i32, i32),

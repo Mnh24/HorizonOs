@@ -15,6 +15,8 @@
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::damage::OutputDamageTracker;
+use smithay::backend::renderer::element::memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement};
+use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
 use smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement;
 use smithay::backend::renderer::element::texture::TextureRenderElement;
 use smithay::backend::renderer::element::{AsRenderElements, Id, Kind};
@@ -22,7 +24,9 @@ use smithay::backend::renderer::gles::{GlesRenderer, GlesTarget, GlesTexture};
 use smithay::backend::renderer::utils::RendererSurfaceStateUserData;
 use smithay::backend::renderer::{Bind, Offscreen, Renderer, Texture};
 use smithay::desktop::layer_map_for_output;
+use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
 use smithay::output::Output;
+use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Physical, Scale, Size, Transform};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::wlr_layer::Layer;
@@ -34,6 +38,7 @@ smithay::backend::renderer::element::render_elements! {
     pub FrameElement<=GlesRenderer>;
     Surface=WaylandSurfaceRenderElement<GlesRenderer>,
     Texture=TextureRenderElement<GlesTexture>,
+    Memory=MemoryRenderBufferRenderElement<GlesRenderer>,
 }
 
 /// Whether row 0 of the scene texture is the top of the screen (checked by
@@ -53,6 +58,11 @@ pub struct Frames {
     blur_failed: bool,
     /// Turned off with `HORIZON_BLUR=0`.
     blur_enabled: bool,
+    /// The built-in arrow pointer.
+    arrow: MemoryRenderBuffer,
+    /// Whether to draw the pointer: on real screens, but not in a window
+    /// (the host desktop draws one) or off screen.
+    pub draw_cursor: bool,
 }
 
 impl Frames {
@@ -82,6 +92,8 @@ impl Frames {
             blur,
             blur_failed,
             blur_enabled,
+            arrow: crate::cursor::arrow(),
+            draw_cursor: false,
         }
     }
 
@@ -119,6 +131,60 @@ impl Frames {
         target: &mut GlesTarget<'_>,
         output: &Output,
     ) -> Result<(), String> {
+        let elements = self.prepare(state, renderer, output)?;
+        draw(renderer, target, output, &elements)
+    }
+
+    /// The pointer, as elements to draw on top of everything else.
+    fn cursor(&self, state: &Horizon, renderer: &mut GlesRenderer, output: &Output) -> Vec<FrameElement> {
+        if !self.draw_cursor {
+            return Vec::new();
+        }
+        let Some(pointer) = state.seat.get_pointer() else {
+            return Vec::new();
+        };
+        let origin = state
+            .space
+            .output_geometry(output)
+            .map(|g| g.loc)
+            .unwrap_or_default();
+        let location = pointer.current_location() - origin.to_f64();
+        match &state.cursor {
+            CursorImageStatus::Hidden => Vec::new(),
+            CursorImageStatus::Surface(surface) if surface.is_alive() => {
+                let hotspot = with_states(surface, |states| {
+                    states
+                        .data_map
+                        .get::<CursorImageSurfaceData>()
+                        .map(|data| data.lock().unwrap().hotspot)
+                        .unwrap_or_default()
+                });
+                let position = (location - hotspot.to_f64()).to_physical_precise_round(1.0);
+                render_elements_from_surface_tree(renderer, surface, position, 1.0, 1.0, Kind::Cursor)
+            }
+            _ => MemoryRenderBufferRenderElement::from_buffer(
+                renderer,
+                location.to_physical(1.0),
+                &self.arrow,
+                None,
+                None,
+                None,
+                Kind::Cursor,
+            )
+            .map(|arrow| vec![FrameElement::Memory(arrow)])
+            .unwrap_or_default(),
+        }
+    }
+
+    /// Draws the scene and blur off screen, and returns what is left to
+    /// draw on screen, front first: pointer, panels above windows, and the
+    /// scene with frosted glass in it.
+    pub fn prepare(
+        &mut self,
+        state: &Horizon,
+        renderer: &mut GlesRenderer,
+        output: &Output,
+    ) -> Result<Vec<FrameElement>, String> {
         let mode = output.current_mode().ok_or("the screen has no mode")?;
         let size = mode.size;
         let scale = Scale::from(1.0);
@@ -193,15 +259,17 @@ impl Frames {
                 .map_err(|e| e.to_string())?,
             None => {
                 // Without blur the composite is not used: draw the scene.
-                let mut frame: Vec<FrameElement> = above;
+                let mut frame = self.cursor(state, renderer, output);
+                frame.extend(above);
                 frame.push(FrameElement::Texture(texture_element(renderer, scene)));
-                return draw(renderer, target, output, &frame);
+                return Ok(frame);
             }
         }
 
-        let mut frame: Vec<FrameElement> = above;
+        let mut frame = self.cursor(state, renderer, output);
+        frame.extend(above);
         frame.push(FrameElement::Texture(texture_element(renderer, composite)));
-        draw(renderer, target, output, &frame)
+        Ok(frame)
     }
 }
 

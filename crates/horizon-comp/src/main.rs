@@ -6,9 +6,13 @@
 mod backend;
 mod blur;
 mod control;
+mod cursor;
+mod grabs;
+mod hardware;
 mod input;
 mod render;
 mod state;
+mod windows;
 
 use std::process::{Command, Stdio};
 
@@ -17,10 +21,11 @@ horizon-comp: the HorizonOS compositor (early version)
 
 Usage:
   horizon-comp [--window | --headless WIDTHxHEIGHT] [-- COMMAND...]
+  horizon-comp [-- COMMAND...]     (from a text console: use the screens)
   horizon-comp --screenshot FILE.png
 
   --window        Run in a window on the current desktop (the default when
-                  a desktop is running)
+                  a desktop is running; otherwise the PC's screens are used)
   --headless WxH  Run with no screen at all, for tests; see the picture
                   with --screenshot
   --screenshot    Save what the running compositor shows as a PNG file
@@ -44,9 +49,26 @@ pub fn spawn(command: &str) {
     }
 }
 
+/// The local date and time, for file names: `2026-11-10 18-30-05`.
+pub fn timestamp() -> String {
+    let output = Command::new("date").arg("+%Y-%m-%d %H-%M-%S").output();
+    output
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            secs.to_string()
+        })
+}
+
 enum Backend {
     Window,
     Headless(i32, i32),
+    Hardware,
 }
 
 fn main() {
@@ -88,10 +110,8 @@ fn main() {
     let backend = match backend {
         Some(backend) => backend,
         None if on_desktop => Backend::Window,
-        None => fail(
-            "running directly on the screen is not ready yet; use --window inside a desktop \
-             or --headless for tests",
-        ),
+        // Started from a login, with no desktop around: use the screen.
+        None => Backend::Hardware,
     };
 
     let command = command.join(" ");
@@ -108,6 +128,15 @@ fn main() {
             env.push(("HORIZON_FROSTED".to_string(), "1".to_string()));
         }
         let _ = ENVIRONMENT.set(env);
+        // Programs started by the session rather than by us (the shell)
+        // look for this file instead of the variable.
+        if let Some(marker) = frosted_marker() {
+            if blur {
+                let _ = std::fs::write(&marker, "");
+            } else {
+                let _ = std::fs::remove_file(&marker);
+            }
+        }
         eprintln!(
             "horizon-comp: ready on {} (frosted glass {})",
             state.socket_name.to_string_lossy(),
@@ -121,10 +150,19 @@ fn main() {
     let result = match backend {
         Backend::Window => backend::windowed(after_start),
         Backend::Headless(w, h) => backend::headless((w, h), after_start),
+        Backend::Hardware => hardware::run(after_start),
     };
+    if let Some(marker) = frosted_marker() {
+        let _ = std::fs::remove_file(marker);
+    }
     if let Err(problem) = result {
         fail(&problem);
     }
+}
+
+/// `$XDG_RUNTIME_DIR/horizon-frosted`: exists while frosted glass is on.
+fn frosted_marker() -> Option<std::path::PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(|dir| std::path::PathBuf::from(dir).join("horizon-frosted"))
 }
 
 fn fail(problem: &str) -> ! {

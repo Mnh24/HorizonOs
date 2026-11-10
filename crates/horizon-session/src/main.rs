@@ -12,7 +12,9 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 /// The window manager used until `horizon-comp` exists. See `docs/ROADMAP.md`.
-const DEFAULT_COMPOSITOR: &str = "labwc -C /usr/share/horizon/labwc";
+/// The compositors to try, in order, separated by `;`: our own (frosted
+/// glass), then labwc if ours cannot start on this computer.
+const DEFAULT_COMPOSITORS: &str = "horizon-comp; labwc -C /usr/share/horizon/labwc";
 const DEFAULT_SHELL: &str = "horizon-shell --session";
 /// Started once, after the shell. It exits at once if the user turned it off.
 const DEFAULT_WELCOME: &str = "horizon-welcome --startup";
@@ -39,23 +41,40 @@ fn run() -> Result<ExitCode, String> {
     let runtime_dir = env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .ok_or("XDG_RUNTIME_DIR is not set; start the session from a login manager")?;
-    let compositor_command = command_from_env("HORIZON_COMPOSITOR", DEFAULT_COMPOSITOR)?;
+    let compositors = compositors_from_env()?;
     let shell_command = command_from_env("HORIZON_SHELL", DEFAULT_SHELL)?;
 
     env::set_var("XDG_CURRENT_DESKTOP", "Horizon");
     env::set_var("XDG_SESSION_DESKTOP", "horizon");
     env::set_var("XDG_SESSION_TYPE", "wayland");
 
-    let sockets_before = wayland_sockets(&runtime_dir);
-    let mut compositor = spawn(&compositor_command)?;
-
-    let socket = match wait_for_socket(&runtime_dir, &sockets_before, &mut compositor) {
-        Ok(socket) => socket,
-        Err(problem) => {
-            let _ = compositor.kill();
-            let _ = compositor.wait();
-            return Err(problem);
+    // Try each compositor until one is ready for programs.
+    let mut started = None;
+    let mut problems = Vec::new();
+    for command in &compositors {
+        let sockets_before = wayland_sockets(&runtime_dir);
+        let mut compositor = match spawn(command) {
+            Ok(compositor) => compositor,
+            Err(problem) => {
+                problems.push(problem);
+                continue;
+            }
+        };
+        match wait_for_socket(&runtime_dir, &sockets_before, &mut compositor) {
+            Ok(socket) => {
+                started = Some((compositor, socket));
+                break;
+            }
+            Err(problem) => {
+                eprintln!("horizon-session: {}: {problem}; trying the next one", command[0]);
+                problems.push(format!("{}: {problem}", command[0]));
+                let _ = compositor.kill();
+                let _ = compositor.wait();
+            }
         }
+    }
+    let Some((mut compositor, socket)) = started else {
+        return Err(format!("no compositor could start ({})", problems.join("; ")));
     };
     env::set_var("WAYLAND_DISPLAY", &socket);
 
@@ -107,6 +126,24 @@ fn run() -> Result<ExitCode, String> {
     } else {
         ExitCode::FAILURE
     })
+}
+
+/// The compositors to try, from `HORIZON_COMPOSITOR` (one or more commands
+/// separated by `;`) or the defaults.
+fn compositors_from_env() -> Result<Vec<Vec<String>>, String> {
+    let line = env::var("HORIZON_COMPOSITOR").unwrap_or_else(|_| DEFAULT_COMPOSITORS.to_string());
+    let commands = split_alternatives(&line);
+    if commands.is_empty() {
+        return Err("HORIZON_COMPOSITOR is set but empty".into());
+    }
+    Ok(commands)
+}
+
+fn split_alternatives(line: &str) -> Vec<Vec<String>> {
+    line.split(';')
+        .map(split_command)
+        .filter(|c| !c.is_empty())
+        .collect()
 }
 
 /// Reads a command line from `variable`, falling back to `default`. Arguments
@@ -178,6 +215,21 @@ mod tests {
         assert!(!is_wayland_socket_name("wayland-0.lock"));
         assert!(!is_wayland_socket_name("wayland-"));
         assert!(!is_wayland_socket_name("pipewire-0"));
+    }
+
+    #[test]
+    fn splits_alternatives() {
+        let commands = split_alternatives("horizon-comp; labwc -C /usr/share/horizon/labwc ;;");
+        assert_eq!(
+            commands,
+            [
+                vec!["horizon-comp".to_string()],
+                ["labwc", "-C", "/usr/share/horizon/labwc"]
+                    .map(String::from)
+                    .to_vec()
+            ]
+        );
+        assert!(split_alternatives(" ; ").is_empty());
     }
 
     #[test]

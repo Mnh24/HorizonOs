@@ -13,10 +13,12 @@ use smithay::desktop::{
     find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output, LayerSurface, PopupKind,
     PopupManager, Space, Window, WindowSurfaceType,
 };
+use smithay::input::pointer::{CursorImageStatus, Focus, GrabStartData as PointerGrabStartData};
 use smithay::input::{keyboard::KeyboardHandle, Seat, SeatHandler, SeatState};
 use smithay::output::Output;
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{EventLoop, Interest, LoopSignal, Mode, PostAction};
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::reexports::wayland_server::backend::{ClientData, ClientId, DisconnectReason};
 use smithay::reexports::wayland_server::protocol::{wl_buffer, wl_output, wl_seat, wl_surface::WlSurface};
 use smithay::reexports::wayland_server::{Client, Display, DisplayHandle, Resource};
@@ -40,6 +42,8 @@ use smithay::wayland::shell::xdg::{
 use smithay::wayland::shm::{ShmHandler, ShmState};
 use smithay::wayland::socket::ListeningSocketSource;
 use smithay::wayland::viewporter::ViewporterState;
+
+use crate::grabs::{resize_grab, MoveSurfaceGrab, ResizeSurfaceGrab};
 use smithay::{
     delegate_compositor, delegate_data_device, delegate_layer_shell, delegate_output, delegate_seat,
     delegate_shm, delegate_viewporter, delegate_xdg_shell,
@@ -69,6 +73,12 @@ pub struct Horizon {
     /// Kept alive: lets programs scale their pictures (the shell needs it).
     #[allow(dead_code)]
     pub viewporter_state: ViewporterState,
+    /// What the pointer should look like, as the focused program asked.
+    pub cursor: CursorImageStatus,
+    /// The window list the taskbar reads.
+    pub toplevel_list: crate::windows::ToplevelList,
+    /// Minimised windows: not on screen, still in the taskbar.
+    pub minimized: Vec<Window>,
     pub seat: Seat<Self>,
 
     /// Set whenever something on screen may have changed.
@@ -80,7 +90,10 @@ pub struct Horizon {
     focus_before_layer: Option<WlSurface>,
     /// Screenshots asked for over the control socket: where to save each,
     /// and the connection to answer once it is saved.
-    pub screenshots: Vec<(std::path::PathBuf, std::os::unix::net::UnixStream)>,
+    /// (A screenshot from the Print key has no one to answer.)
+    pub screenshots: Vec<(std::path::PathBuf, Option<std::os::unix::net::UnixStream>)>,
+    /// Switches to a text console; set by the hardware backend.
+    pub switch_console: Option<Box<dyn FnMut(i32)>>,
     /// True while the Windows key is held and no other key was pressed, so
     /// releasing it opens the Start menu.
     pub super_alone: bool,
@@ -101,6 +114,7 @@ impl Horizon {
         let mut seat_state = SeatState::new();
         let data_device_state = DataDeviceState::new::<Self>(&dh);
         let viewporter_state = ViewporterState::new::<Self>(&dh);
+        let toplevel_list = crate::windows::ToplevelList::new(&dh);
 
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
         seat.add_keyboard(Default::default(), 400, 30)
@@ -153,11 +167,15 @@ impl Horizon {
             seat_state,
             data_device_state,
             viewporter_state,
+            cursor: CursorImageStatus::default_named(),
+            toplevel_list,
+            minimized: Vec::new(),
             seat,
             needs_redraw: true,
             next_window_offset: 0,
             focus_before_layer: None,
             screenshots: Vec::new(),
+            switch_console: None,
             super_alone: false,
         }
     }
@@ -216,6 +234,7 @@ impl Horizon {
         let surface = window.and_then(|w| w.toplevel()).map(|t| t.wl_surface().clone());
         self.keyboard().set_focus(self, surface, serial);
         self.needs_redraw = true;
+        self.announce_windows();
     }
 
     /// The window owning `surface`, if any.
@@ -325,6 +344,8 @@ impl CompositorHandler for Horizon {
             }
             if let Some(window) = self.window_for(&root) {
                 window.on_commit();
+                // Titles change often (a browser tab, a document name).
+                self.announce_windows();
                 let placed = window.user_data().get::<Placed>().is_some();
                 if !placed && !window.geometry().size.is_empty() {
                     window.user_data().insert_if_missing(|| Placed);
@@ -350,6 +371,7 @@ impl CompositorHandler for Horizon {
             }
         }
 
+        resize_grab::handle_commit(&mut self.space, surface);
         self.popups.commit(surface);
         if let Some(PopupKind::Xdg(popup)) = self.popups.find_popup(surface) {
             if !popup.is_initial_configure_sent() {
@@ -405,7 +427,14 @@ impl XdgShellHandler for Horizon {
         self.focus_window(Some(&window));
     }
 
-    fn toplevel_destroyed(&mut self, _: ToplevelSurface) {
+    fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        let closed = self
+            .all_windows()
+            .into_iter()
+            .find(|w| w.toplevel().is_some_and(|t| t == &surface));
+        if let Some(window) = closed {
+            self.announce_closed(&window);
+        }
         let next = self.space.elements().last().cloned();
         self.focus_window(next.as_ref());
     }
@@ -424,10 +453,97 @@ impl XdgShellHandler for Horizon {
         surface.send_repositioned(token);
     }
 
+    fn move_request(&mut self, surface: ToplevelSurface, seat: wl_seat::WlSeat, serial: Serial) {
+        let Some(seat) = Seat::<Self>::from_resource(&seat) else {
+            return;
+        };
+        let wl_surface = surface.wl_surface();
+        let Some(start_data) = check_grab(&seat, wl_surface, serial) else {
+            return;
+        };
+        let (Some(pointer), Some(window)) = (seat.get_pointer(), self.window_for(wl_surface)) else {
+            return;
+        };
+        let Some(initial_window_location) = self.space.element_location(&window) else {
+            return;
+        };
+        let grab = MoveSurfaceGrab {
+            start_data,
+            window,
+            initial_window_location,
+        };
+        pointer.set_grab(self, grab, serial, Focus::Clear);
+    }
+
+    fn resize_request(
+        &mut self,
+        surface: ToplevelSurface,
+        seat: wl_seat::WlSeat,
+        serial: Serial,
+        edges: xdg_toplevel::ResizeEdge,
+    ) {
+        let Some(seat) = Seat::<Self>::from_resource(&seat) else {
+            return;
+        };
+        let wl_surface = surface.wl_surface();
+        let Some(start_data) = check_grab(&seat, wl_surface, serial) else {
+            return;
+        };
+        let (Some(pointer), Some(window)) = (seat.get_pointer(), self.window_for(wl_surface)) else {
+            return;
+        };
+        let Some(location) = self.space.element_location(&window) else {
+            return;
+        };
+        let size = window.geometry().size;
+        surface.with_pending_state(|state| {
+            state.states.set(xdg_toplevel::State::Resizing);
+        });
+        surface.send_pending_configure();
+        let grab = ResizeSurfaceGrab::start(start_data, window, edges.into(), Rectangle::new(location, size));
+        pointer.set_grab(self, grab, serial, Focus::Clear);
+    }
+
+    fn maximize_request(&mut self, surface: ToplevelSurface) {
+        if let Some(window) = self.window_for(surface.wl_surface()) {
+            self.maximize(&window, true);
+        }
+    }
+
+    fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        if let Some(window) = self.window_for(surface.wl_surface()) {
+            self.maximize(&window, false);
+        }
+    }
+
+    fn minimize_request(&mut self, surface: ToplevelSurface) {
+        if let Some(window) = self.window_for(surface.wl_surface()) {
+            self.minimize(&window);
+        }
+    }
+
     fn grab(&mut self, _: PopupSurface, _: wl_seat::WlSeat, _: Serial) {
         // Popup grabs (menus that close on an outside click) come with the
         // input work in the next stage.
     }
+}
+
+/// The pointer's click that started a drag, if it belongs to `surface`.
+fn check_grab(
+    seat: &Seat<Horizon>,
+    surface: &WlSurface,
+    serial: Serial,
+) -> Option<PointerGrabStartData<Horizon>> {
+    let pointer = seat.get_pointer()?;
+    if !pointer.has_grab(serial) {
+        return None;
+    }
+    let start_data = pointer.grab_start_data()?;
+    let (focus, _) = start_data.focus.as_ref()?;
+    if !focus.id().same_client_as(&surface.id()) {
+        return None;
+    }
+    Some(start_data)
 }
 
 impl Horizon {
@@ -499,7 +615,8 @@ impl SeatHandler for Horizon {
         &mut self.seat_state
     }
 
-    fn cursor_image(&mut self, _: &Seat<Self>, _: smithay::input::pointer::CursorImageStatus) {
+    fn cursor_image(&mut self, _: &Seat<Self>, image: CursorImageStatus) {
+        self.cursor = image;
         self.needs_redraw = true;
     }
 
@@ -518,6 +635,11 @@ impl DataDeviceHandler for Horizon {
         &self.data_device_state
     }
 }
+
+// The xdg-decoration protocol is not offered: without it, apps draw their
+// own title bars, which is what we want until our glass title bars exist
+// (stage 3 in docs/COMPOSITOR.md). Offering it and answering "client side"
+// made some apps (foot) draw none at all.
 
 impl ClientDndGrabHandler for Horizon {}
 impl ServerDndGrabHandler for Horizon {}
