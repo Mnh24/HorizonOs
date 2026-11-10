@@ -82,7 +82,7 @@ architecture is therefore built around touching the disk as little as possible.
 | Scan once, cache in one file | The app list, icon locations and similar lookups are saved to a single file under `~/.cache/horizon/` and reused until their folders change |
 | Little to load | One shell process, statically linked Rust binaries, link-time optimisation, stripped symbols |
 | The UI thread does no disk I/O | File work happens on background threads and reports back with messages |
-| Stay out of swap | Low memory use; compressed RAM swap (zram) before disk swap |
+| Stay out of swap | The reference machine has 2 GB RAM, so memory is budgeted as strictly as disk: low idle use, compressed RAM swap (zram) before disk swap, light default apps |
 | Quiet when the user is busy | Indexing, thumbnails and updates run at idle I/O priority |
 | Tuned system image | HDD detected at install; hard-drive I/O scheduler and mount options; only needed services at boot; login files preloaded in disk order |
 
@@ -101,11 +101,13 @@ task list is under "Performance on hard drives" in [ROADMAP.md](ROADMAP.md).
 | --- | --- | --- | --- |
 | Kernel | Linux | Hardware and app support | Decided by the project owner |
 | Language | Rust | Memory safety and speed for a long-running desktop | Decided by the project owner |
-| Desktop layout | Windows-style: taskbar, Start menu, system tray | Familiar to most PC users, nothing to relearn | Decided by the project owner |
-| Performance target | Fast on hard drives, not only SSDs | Many PCs and laptops still use them | Decided by the project owner |
+| Desktop layout | Windows-style: taskbar with Start on the left, Start menu, system tray | Familiar to most PC users, nothing to relearn | Decided by the project owner |
+| Performance target | Fast on a PC with 2 GB RAM and a 5400 rpm hard drive | Old and low-cost PCs are the audience | Decided by the project owner |
 | Display protocol | Wayland only | Modern, secure, what all current toolkits target; X11 apps run through Xwayland | Proposed |
 | UI toolkit | iced | Pure Rust, GPU-accelerated with a software fallback, used in production by the COSMIC desktop | Proposed, in use in the skeleton |
 | Interim compositor | `cosmic-comp` | Written in Rust, supports floating windows and layer-shell | Proposed; must be verified in M1 before relying on it |
 | Own compositor | `horizon-comp` on [Smithay](https://github.com/Smithay/smithay) | Full control over window management and animations | Planned for M4 |
-| Base distribution | Arch Linux | Rolling releases give laptops recent kernels and drivers; `archiso` makes image building simple | Proposed |
-| License | Not chosen | Needs the project owner's decision | Open |
+| Base distribution | Arch Linux | Rolling releases give laptops recent kernels and drivers; `archiso` makes image building simple | Decided by the project owner |
+| License | All rights reserved; only the project owner publishes | The owner's choice. Third-party parts (Linux, Rust libraries) keep their own licenses, which must be followed when shipping an image | Decided by the project owner |
+| Language of the UI | English first | The owner's choice | Decided by the project owner |
+| Accent colour | Blue by default, user can choose | Familiar from Windows | Decided by the project owner |

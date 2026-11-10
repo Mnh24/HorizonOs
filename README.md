@@ -13,7 +13,8 @@ desktop shell, the session, later the compositor and apps) is written in Rust.
 ## Goals
 
 - **Fast, also on hard drives.** Written in Rust and designed to touch the
-  disk as little as possible, so it stays quick on PCs that boot from an HDD.
+  disk as little as possible. The target machine has 2 GB RAM and a 5400 rpm
+  hard drive.
 - **Easy because it is familiar.** A Windows-style desktop: taskbar, Start
   menu, system tray and the same keyboard shortcuts.
 
@@ -71,3 +72,8 @@ cargo test --workspace
 ```
 
 CI runs the same three commands on every push.
+
+## License
+
+All rights reserved. Only the project owner may publish or distribute
+HorizonOS. See [LICENSE](LICENSE).

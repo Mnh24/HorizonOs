@@ -63,7 +63,8 @@ Goal: a bootable USB image that installs HorizonOS.
 - [ ] Installer (disk, user, language, keyboard)
 - [ ] Hard-drive setup in the image: see "Performance on hard drives"
 - [ ] First-run welcome
-- [ ] Settings app: appearance, displays, network, sound, power, users
+- [ ] Settings app: appearance (theme and accent colour), displays, network, sound, power, users
+- [ ] Light default apps chosen for 2 GB RAM, including the web browser
 
 ## M4: Our own compositor
 
@@ -99,7 +100,7 @@ milestones rather than after them.
 - [ ] Anything found by scanning many files is cached in one file and only rescanned when its folders change (done for apps and their icons; fonts and settings to follow)
 - [ ] One shell process, few helper processes; release builds with link-time optimisation and stripped symbols so there is less to load
 - [ ] No background work that touches the disk while the user is active (indexing, thumbnails and update checks run at idle priority)
-- [ ] Low memory use, so machines with little RAM do not swap to the hard drive
+- [ ] Low memory use, so the 2 GB reference machine does not swap to the hard drive: a memory budget for the idle desktop, checked in CI
 
 **System setup (M3, in the install image)**
 
@@ -112,15 +113,17 @@ milestones rather than after them.
 
 **Measuring (starts in M1)**
 
-- [ ] A reference test machine with a 5400 rpm hard drive
+- [ ] A reference test machine: 2 GB RAM, 5400 rpm hard drive
 - [ ] CI tracks binary size and the number of files the shell opens at start
 - [ ] Targets, to be confirmed on the reference machine: power button to login screen, login to usable desktop, Start menu open, and cold start of each Horizon app
 
-## Open questions for the project owner
+## Decisions made by the project owner
 
-1. **License.** GPL-3.0 (changes must stay open) or MIT/Apache-2.0 (most permissive)?
-2. **Base distribution.** Arch Linux is proposed. Fedora (or an immutable base) is the main alternative if stability matters more than freshness.
-3. **Languages.** Which languages must the UI support first? Right-to-left languages such as Arabic affect layout and should be planned early.
-4. **Accent colour.** Blue is the default. Should users be able to choose their own?
-5. **Slowest machine to support.** Which PC should HorizonOS still feel fast on (RAM size, processor age, hard-drive speed)? That machine becomes the reference for the performance targets.
-6. **Taskbar alignment.** Start button and apps on the left (Windows 10 and earlier) or centred (Windows 11)? Left is planned.
+| Question | Decision |
+| --- | --- |
+| Taskbar alignment | Start button and apps on the left |
+| Slowest supported PC | 2 GB RAM with a 5400 rpm hard drive. This is the reference machine for all speed targets. |
+| Languages | English first |
+| License | All rights reserved: only the project owner publishes HorizonOS (see `LICENSE`) |
+| Base distribution | Arch Linux |
+| Accent colour | Blue by default; the user can choose another in Settings |
