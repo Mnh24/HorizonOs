@@ -32,11 +32,16 @@ These two shape every milestone below.
 
 Goal: log in to "Horizon" on a real machine and use it.
 
+- [x] Shell surfaces as layer-shell surfaces: taskbar (reserves its space), wallpaper, and an overlay for the Start menu and quick settings
+- [x] Software rendering only, with see-through surfaces: about 25 MB of memory instead of about 220 MB
+- [x] Session launcher runs compositor and shell together; tested on a headless sway
+- [ ] Test on real hardware
 - [ ] Verify the interim compositor (`cosmic-comp`) runs standalone with our shell; choose another if not
-- [ ] Shell surfaces as layer-shell surfaces (taskbar, Start menu, quick settings)
+- [ ] `Win` key opens Start from anywhere (needs a compositor key binding that signals the shell)
 - [ ] Taskbar shows running apps and focuses or starts them
-- [ ] Windows keyboard shortcuts: `Win` (Start), `Alt+Tab`, `Win+D` (show desktop), `Win+E` (Files), `Win+L` (lock), `Alt+F4`
-- [ ] Wallpaper surface, with a user-chosen image
+- [ ] Windows keyboard shortcuts: `Alt+Tab`, `Win+D` (show desktop), `Win+E` (Files), `Win+L` (lock), `Alt+F4`
+- [ ] Tooltips and right-click menus on the taskbar (as popup surfaces)
+- [ ] Wallpaper from a user-chosen image
 - [ ] Session entry installed and tested with a login manager (greetd)
 - [ ] Full icon-theme support
 
@@ -100,7 +105,7 @@ milestones rather than after them.
 - [ ] Anything found by scanning many files is cached in one file and only rescanned when its folders change (done for apps and their icons; fonts and settings to follow)
 - [ ] One shell process, few helper processes; release builds with link-time optimisation and stripped symbols so there is less to load
 - [ ] No background work that touches the disk while the user is active (indexing, thumbnails and update checks run at idle priority)
-- [ ] Low memory use, so the 2 GB reference machine does not swap to the hard drive: a memory budget for the idle desktop, checked in CI
+- [ ] Low memory use, so the 2 GB reference machine does not swap to the hard drive: a memory budget for the idle desktop, checked in CI (the shell is at about 25 MB; compositor and services still to be measured)
 
 **System setup (M3, in the install image)**
 

@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["vendor"]
 members = ["crates/horizon-core", "crates/horizon-shell", "crates/horizon-session"]
 
 [workspace.package]
@@ -21,3 +22,9 @@ strip = true
 # renderer is too slow to use otherwise. Our own crates stay quick to compile.
 [profile.dev.package."*"]
 opt-level = 2
+
+# softbuffer with one change: Wayland buffers keep their alpha channel
+# (ARGB instead of XRGB), so software-rendered surfaces can be see-through.
+# See vendor/README.md.
+[patch.crates-io]
+softbuffer = { path = "vendor/softbuffer" }

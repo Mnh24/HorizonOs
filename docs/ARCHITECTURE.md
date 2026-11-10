@@ -40,16 +40,42 @@ horizon-session   starts compositor, then the shell  (std only)
   and shell commands can be overridden with `HORIZON_COMPOSITOR` and
   `HORIZON_SHELL`.
 
-## Preview mode and the real session
+## Session mode and preview mode
 
-Today the shell draws the whole desktop in one normal window. That keeps
-development fast: it runs on any Linux desktop with no special setup.
+The shell runs in two modes that share all state and views.
 
-In a real session each surface becomes its own Wayland
+**Session mode** (`horizon-shell --session`, what `horizon-session` starts) is
+the real desktop. Each piece is its own Wayland
 [layer-shell](https://wayland.app/protocols/wlr-layer-shell-unstable-v1)
-surface: the taskbar anchored to the bottom, the Start menu and quick settings
-as overlays above it. The views are already split per surface so this
-change touches the windowing code, not the UI.
+surface, placed by the compositor:
+
+| Surface | Layer | Notes |
+| --- | --- | --- |
+| Taskbar | Top, anchored to the bottom edge | Reserves 48 px, so windows never cover it |
+| Wallpaper | Background, full screen | |
+| Panel layer | Overlay, fills the screen above the taskbar | Created when the Start menu or quick settings opens, removed when it closes. See-through except for the panel, and a click on the see-through part closes the panel. Takes the keyboard while open. |
+
+**Preview mode** (the default) draws the same views in one ordinary window so
+the shell can be developed on any Linux desktop.
+
+Tested so far on a headless sway compositor with simulated pointer and
+keyboard: windows stop above the taskbar, the Start menu opens over windows,
+typing searches, Enter starts the app, and Escape or a click outside closes
+the menu. It has not been run on real hardware or on `cosmic-comp` yet.
+
+## Rendering
+
+The shell renders in software (iced's tiny-skia renderer) and does not load
+the GPU renderer at all. The GPU renderer pulls in graphics driver libraries;
+on the test machine that cost about 220 MB of memory and a 22 MB binary,
+against about 25 MB and 14 MB in software. For a taskbar and a menu that
+redraw only when something changes, that is the right trade on a 2 GB machine
+with a hard drive. Smooth window animations are the compositor's job, and it
+will use the GPU.
+
+Software-rendered Wayland buffers have no alpha channel in the upstream
+`softbuffer` library, which would make the panel layer an opaque black
+rectangle. `vendor/softbuffer` carries a one-line change that keeps alpha.
 
 ## Talking to the system
 
@@ -104,7 +130,7 @@ task list is under "Performance on hard drives" in [ROADMAP.md](ROADMAP.md).
 | Desktop layout | Windows-style: taskbar with Start on the left, Start menu, system tray | Familiar to most PC users, nothing to relearn | Decided by the project owner |
 | Performance target | Fast on a PC with 2 GB RAM and a 5400 rpm hard drive | Old and low-cost PCs are the audience | Decided by the project owner |
 | Display protocol | Wayland only | Modern, secure, what all current toolkits target; X11 apps run through Xwayland | Proposed |
-| UI toolkit | iced | Pure Rust, GPU-accelerated with a software fallback, used in production by the COSMIC desktop | Proposed, in use in the skeleton |
+| UI toolkit | iced, software renderer only | Pure Rust; software rendering keeps the shell at about 25 MB | In use |
 | Interim compositor | `cosmic-comp` | Written in Rust, supports floating windows and layer-shell | Proposed; must be verified in M1 before relying on it |
 | Own compositor | `horizon-comp` on [Smithay](https://github.com/Smithay/smithay) | Full control over window management and animations | Planned for M4 |
 | Base distribution | Arch Linux | Rolling releases give laptops recent kernels and drivers; `archiso` makes image building simple | Decided by the project owner |

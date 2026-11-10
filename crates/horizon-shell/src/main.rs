@@ -1,9 +1,12 @@
 //! The HorizonOS desktop shell.
 //!
-//! For now the whole desktop is drawn in one ordinary window ("preview
-//! mode"), so the shell can be developed on any Linux desktop. In a real
-//! session each piece (taskbar, Start menu, quick settings) becomes its own
-//! layer-shell surface; the views in `view.rs` are split along those lines.
+//! It runs in two modes that share all state and views:
+//!
+//! - **Session** (`--session`): the real desktop. The taskbar, the wallpaper
+//!   and the open panel are separate Wayland layer-shell surfaces that the
+//!   compositor places around the user's windows.
+//! - **Preview** (the default): the whole desktop drawn in one ordinary
+//!   window, so the shell can be developed on any Linux desktop.
 //!
 //! Startup never waits for the disk: the first frame is drawn from a small
 //! cache file, and the full scan for apps runs on a background thread.
@@ -23,7 +26,10 @@ use horizon_core::config::Config;
 use horizon_core::theme::{self, Mode, Palette, Scheme};
 use iced::keyboard::{self, key::Named, Key};
 use iced::widget::{image, operation, svg};
-use iced::{Font, Subscription, Task, Theme};
+use iced::{window, Color, Font, Subscription, Task, Theme};
+use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings};
+use iced_layershell::settings::{LayerShellSettings, Settings};
+use iced_layershell::to_layer_message;
 
 const SEARCH_ID: &str = "start-search";
 
@@ -33,6 +39,8 @@ horizon-shell: the HorizonOS desktop shell (preview mode)
 Usage: horizon-shell [OPTIONS]
 
 Options:
+  --session                  Run as the real desktop (needs a Wayland compositor
+                             with layer-shell); without it, run in a preview window
   --mode <auto|light|dark>   Use this theme for this run, without saving it
   --open <start|quick>       Start with a panel already open
   -h, --help                 Show this help
@@ -51,6 +59,9 @@ fn main() -> iced::Result {
         }
     };
 
+    if options.session {
+        return run_session(options);
+    }
     iced::application(move || Shell::new(options.clone()), Shell::update, view::desktop)
         .title("HorizonOS")
         .theme(|shell: &Shell| shell.theme.clone())
@@ -61,8 +72,48 @@ fn main() -> iced::Result {
         .run()
 }
 
+/// Runs as the desktop itself. The first surface is the taskbar; it reserves
+/// its height so that windows never cover it.
+fn run_session(options: Options) -> iced::Result {
+    let taskbar = LayerShellSettings {
+        anchor: Anchor::Bottom | Anchor::Left | Anchor::Right,
+        layer: Layer::Top,
+        size: Some((0, view::TASKBAR_HEIGHT as u32)),
+        exclusive_zone: view::TASKBAR_HEIGHT as i32,
+        keyboard_interactivity: KeyboardInteractivity::None,
+        ..LayerShellSettings::default()
+    };
+    let result = iced_layershell::daemon(
+        move || Shell::new(options.clone()),
+        "horizon-shell",
+        Shell::update,
+        view::surface,
+    )
+    .theme(|shell: &Shell, _surface| shell.theme.clone())
+    // Surfaces are see-through where nothing is drawn, so the panel layer
+    // can cover the screen and still show the windows behind it.
+    .style(|shell: &Shell, _theme| iced::theme::Style {
+        background_color: Color::TRANSPARENT,
+        text_color: style::color(shell.palette().text),
+    })
+    .subscription(Shell::subscription)
+    .settings(Settings {
+        layer_settings: taskbar,
+        default_font: Font::with_name("Inter"),
+        antialiasing: true,
+        ..Settings::default()
+    })
+    .run();
+    if let Err(problem) = result {
+        eprintln!("horizon-shell: could not start the session: {problem}");
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Options {
+    session: bool,
     mode: Option<Mode>,
     open: Panel,
 }
@@ -75,6 +126,7 @@ impl Options {
             let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
             match arg.as_str() {
                 "-h" | "--help" => return Ok(None),
+                "--session" => options.session = true,
                 "--mode" => {
                     options.mode = Some(match value("--mode")?.as_str() {
                         "auto" => Mode::Auto,
@@ -104,6 +156,8 @@ enum Panel {
     None,
     Start,
     Quick,
+    /// A short message for the user, such as a launch failure.
+    Notice,
 }
 
 /// Quick-settings switches that are not connected to system services yet.
@@ -120,9 +174,12 @@ enum AppIcon {
     Raster(image::Handle),
 }
 
+#[to_layer_message(multi)]
 #[derive(Debug, Clone)]
 enum Message {
     Tick,
+    /// Session mode: a surface is ready to be drawn on and take input.
+    SurfaceOpened(window::Id),
     /// The background scan finished. `None` means the cache was up to date.
     Scanned(Option<Catalog>),
     Toggle(Panel),
@@ -135,7 +192,6 @@ enum Message {
     Flip(Switch),
     Volume(f32),
     Brightness(f32),
-    DismissNotice,
 }
 
 struct Shell {
@@ -161,19 +217,25 @@ struct Shell {
     do_not_disturb: bool,
     volume: f32,
     brightness: f32,
-    /// A short message for the user, such as a launch failure.
-    notice: Option<String>,
+    /// The text shown by `Panel::Notice`.
+    notice: String,
+    /// True when running as layer-shell surfaces rather than in a window.
+    session: bool,
+    /// Session mode: the full-screen background surface.
+    wallpaper_surface: Option<window::Id>,
+    /// Session mode: the surface that holds the open panel, if one is open.
+    panel_surface: Option<window::Id>,
 }
 
 impl Shell {
     fn new(options: Options) -> (Self, Task<Message>) {
-        let mut notice = None;
+        let mut notice = String::new();
         let mut config_path = Config::default_path();
         let mut config = match config_path.as_deref().map(Config::load) {
             Some(Ok(config)) => config,
             Some(Err(problem)) => {
                 // Keep the broken file untouched so the user can repair it.
-                notice = Some(format!("Using default settings: {problem}"));
+                notice = format!("Using default settings: {problem}");
                 config_path = None;
                 Config::default()
             }
@@ -200,7 +262,7 @@ impl Shell {
             now,
             scheme,
             theme: iced_theme(scheme),
-            panel: options.open,
+            panel: Panel::None,
             query: String::new(),
             selected: 0,
             wifi: true,
@@ -209,11 +271,37 @@ impl Shell {
             volume: 60.0,
             brightness: 80.0,
             notice,
+            session: options.session,
+            wallpaper_surface: None,
+            panel_surface: None,
         };
         if let Some(catalog) = &cached {
             shell.set_catalog(catalog);
         }
-        let task = Task::batch([shell.focus_search(), refresh_catalog(cached, cache_path)]);
+        let wallpaper = if shell.session {
+            let (id, open) = Message::layershell_open(NewLayerShellSettings {
+                layer: Layer::Background,
+                anchor: Anchor::all(),
+                // -1: stretch under the taskbar instead of stopping above it.
+                exclusive_zone: Some(-1),
+                keyboard_interactivity: KeyboardInteractivity::None,
+                ..NewLayerShellSettings::default()
+            });
+            shell.wallpaper_surface = Some(id);
+            open
+        } else {
+            Task::none()
+        };
+        let first_panel = if shell.notice.is_empty() {
+            options.open
+        } else {
+            Panel::Notice
+        };
+        let task = Task::batch([
+            wallpaper,
+            shell.open(first_panel),
+            refresh_catalog(cached, cache_path),
+        ]);
         (shell, task)
     }
 
@@ -287,26 +375,54 @@ impl Shell {
         }
     }
 
+    /// Shows `panel`, or closes the open one for `Panel::None`. In session
+    /// mode this also creates or removes the surface that holds the panel.
     fn open(&mut self, panel: Panel) -> Task<Message> {
         self.panel = panel;
         self.query.clear();
         self.selected = 0;
-        self.focus_search()
+        if !self.session {
+            return self.focus_search();
+        }
+        match (panel, self.panel_surface) {
+            (Panel::None, Some(surface)) => {
+                self.panel_surface = None;
+                window::close(surface)
+            }
+            (Panel::None, None) | (_, Some(_)) => self.focus_search(),
+            (_, None) => {
+                // The layer covers the screen above the taskbar: the panel is
+                // drawn in a corner, and a click anywhere else closes it.
+                let (id, open) = Message::layershell_open(NewLayerShellSettings {
+                    layer: Layer::Overlay,
+                    anchor: Anchor::all(),
+                    exclusive_zone: None,
+                    keyboard_interactivity: KeyboardInteractivity::Exclusive,
+                    ..NewLayerShellSettings::default()
+                });
+                self.panel_surface = Some(id);
+                open.chain(self.focus_search())
+            }
+        }
     }
 
-    fn launch(&mut self, id: &str) {
+    fn notify(&mut self, notice: String) -> Task<Message> {
+        self.notice = notice;
+        self.open(Panel::Notice)
+    }
+
+    fn launch(&mut self, id: &str) -> Task<Message> {
         let Some(app) = self.apps.iter().find(|app| app.id == id) else {
-            return;
+            return Task::none();
         };
-        self.notice = match app.launch() {
-            Ok(()) => None,
-            Err(_) if self.sample_apps => Some(format!(
+        match app.launch() {
+            Ok(()) => self.open(Panel::None),
+            Err(_) if self.sample_apps => self.notify(format!(
                 "{} is a sample entry: no installed apps were found on this system.",
                 app.name
             )),
-            Err(problem) => Some(format!("Could not start {}: {problem}", app.name)),
-        };
-        self.panel = Panel::None;
+            Err(problem) => self.notify(format!("Could not start {}: {problem}", app.name)),
+        }
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
@@ -315,6 +431,9 @@ impl Shell {
                 self.now = Local::now();
                 self.refresh_scheme();
             }
+            // The search field can only take focus once its surface exists.
+            Message::SurfaceOpened(id) if self.panel_surface == Some(id) => return self.focus_search(),
+            Message::SurfaceOpened(_) => {}
             Message::Scanned(catalog) => {
                 self.scanning = false;
                 match catalog {
@@ -328,7 +447,7 @@ impl Shell {
                 let next = if self.panel == panel { Panel::None } else { panel };
                 return self.open(next);
             }
-            Message::ClosePanel => self.panel = Panel::None,
+            Message::ClosePanel => return self.open(Panel::None),
             Message::Query(query) => {
                 self.query = query;
                 self.selected = 0;
@@ -342,16 +461,16 @@ impl Shell {
             Message::LaunchSelected if !self.searching() => {}
             Message::LaunchSelected => {
                 if let Some(id) = self.results().get(self.selected).map(|app| app.id.clone()) {
-                    self.launch(&id);
+                    return self.launch(&id);
                 }
             }
-            Message::Launch(id) => self.launch(&id),
+            Message::Launch(id) => return self.launch(&id),
             Message::CycleMode => {
                 self.config.appearance.mode = self.config.appearance.mode.next();
                 self.refresh_scheme();
                 if let Some(path) = &self.config_path {
                     if let Err(problem) = self.config.save(path) {
-                        self.notice = Some(format!("Theme not saved: {problem}"));
+                        return self.notify(format!("Theme not saved: {problem}"));
                     }
                 }
             }
@@ -365,13 +484,16 @@ impl Shell {
             }
             Message::Volume(volume) => self.volume = volume,
             Message::Brightness(brightness) => self.brightness = brightness,
-            Message::DismissNotice => self.notice = None,
+            // Layer-shell requests added by `to_layer_message`: the runtime
+            // acts on them before they could reach this function.
+            _ => {}
         }
         Task::none()
     }
 
     fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
+            window::open_events().map(Message::SurfaceOpened),
             iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
             // Not `keyboard::listen`: that skips keys a focused widget has
             // used, and the search field uses Escape to drop its focus.
@@ -480,10 +602,12 @@ mod tests {
         assert_eq!(
             parse(&["--mode", "dark", "--open", "quick"]),
             Ok(Some(Options {
+                session: false,
                 mode: Some(Mode::Dark),
                 open: Panel::Quick
             }))
         );
+        assert!(parse(&["--session"]).unwrap().unwrap().session);
         assert!(parse(&["--mode"]).is_err());
         assert!(parse(&["--mode", "pink"]).is_err());
         assert!(parse(&["--wat"]).is_err());

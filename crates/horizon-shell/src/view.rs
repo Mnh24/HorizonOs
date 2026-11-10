@@ -1,5 +1,6 @@
-//! What the shell draws. One function per surface: `taskbar`, `start_menu`
-//! and `quick_settings`, composed by `desktop`.
+//! What the shell draws: `taskbar`, `wallpaper` and `panel_layer`. In session
+//! mode each is its own surface (`surface`); in preview mode they are stacked
+//! in one window (`desktop`).
 
 use horizon_core::apps::App;
 use horizon_core::theme::{radius, space, type_size, Mode, Palette};
@@ -8,13 +9,13 @@ use iced::widget::{
     button, column, container, mouse_area, opaque, row, scrollable, slider, space as gap, stack, text,
     text_input, tooltip, Column, Row,
 };
-use iced::{Alignment, Element, Fill, Font, Padding};
+use iced::{window, Alignment, Element, Fill, Font, Padding};
 
 use crate::icons::{self, icon};
 use crate::style::{self, color};
 use crate::{AppIcon, Message, Panel, Shell, Switch, SEARCH_ID};
 
-const TASKBAR_HEIGHT: f32 = 48.0;
+pub const TASKBAR_HEIGHT: f32 = 48.0;
 /// Pinned apps per row in the Start menu.
 const PINNED_COLUMNS: usize = 5;
 const MEDIUM: Font = Font {
@@ -22,51 +23,71 @@ const MEDIUM: Font = Font {
     ..Font::with_name("Inter")
 };
 
+/// Preview mode: the whole desktop in one window.
 pub fn desktop(shell: &Shell) -> Element<'_, Message> {
-    let p = shell.palette();
+    let below = column![gap::vertical(), taskbar(shell)];
+    if shell.panel == Panel::None {
+        return stack![wallpaper(shell), below].into();
+    }
+    let panels = container(panel_layer(shell)).padding(Padding::ZERO.bottom(TASKBAR_HEIGHT));
+    stack![wallpaper(shell), below, panels].into()
+}
 
-    let base = column![gap::vertical(), notice(shell), taskbar(shell)];
-    let wallpaper = container(base)
-        .width(Fill)
-        .height(Fill)
-        .style(move |_| style::wallpaper(p));
-
-    // Panels open from the taskbar corner they belong to.
-    let above_taskbar = Padding::ZERO.bottom(TASKBAR_HEIGHT + space::SM);
-    match shell.panel {
-        Panel::None => wallpaper.into(),
-        Panel::Start => stack![
-            wallpaper,
-            dismissable(
-                container(start_menu(shell))
-                    .align_left(Fill)
-                    .align_bottom(Fill)
-                    .padding(above_taskbar.left(space::SM)),
-            ),
-        ]
-        .into(),
-        Panel::Quick => stack![
-            wallpaper,
-            dismissable(
-                container(quick_settings(shell))
-                    .align_right(Fill)
-                    .align_bottom(Fill)
-                    .padding(above_taskbar.right(space::SM)),
-            ),
-        ]
-        .into(),
+/// Session mode: what one layer-shell surface shows.
+pub fn surface(shell: &Shell, id: window::Id) -> Element<'_, Message> {
+    if shell.wallpaper_surface == Some(id) {
+        wallpaper(shell)
+    } else if shell.panel_surface == Some(id) {
+        panel_layer(shell)
+    } else {
+        taskbar(shell)
     }
 }
 
-/// A full-screen layer that closes the open panel when the user clicks
-/// anywhere outside of it.
-fn dismissable<'a>(layer: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+fn wallpaper(shell: &Shell) -> Element<'_, Message> {
+    let p = shell.palette();
+    container(gap::horizontal())
+        .width(Fill)
+        .height(Fill)
+        .style(move |_| style::wallpaper(p))
+        .into()
+}
+
+/// The open panel in the taskbar corner it belongs to, on a see-through
+/// layer that fills the screen above the taskbar. A click on the layer
+/// outside of the panel closes it.
+fn panel_layer(shell: &Shell) -> Element<'_, Message> {
+    match shell.panel {
+        Panel::None => gap::horizontal().into(),
+        Panel::Start => in_corner(start_menu(shell), false),
+        Panel::Quick => in_corner(quick_settings(shell), true),
+        Panel::Notice => in_corner(notice(shell), true),
+    }
+}
+
+/// Puts `panel` in the bottom-left or bottom-right corner of a layer that
+/// closes the panel when clicked.
+fn in_corner<'a>(panel: Element<'a, Message>, right: bool) -> Element<'a, Message> {
+    let layer = container(panel).align_bottom(Fill).padding(space::SM);
+    let layer = if right {
+        layer.align_right(Fill)
+    } else {
+        layer.align_left(Fill)
+    };
     opaque(mouse_area(layer).on_press(Message::ClosePanel))
 }
 
 fn taskbar(shell: &Shell) -> Element<'_, Message> {
     let p = shell.palette();
-    let hint = |content, name: &str| with_tooltip(p, content, name);
+    // In session mode the taskbar surface is only as tall as the taskbar, so
+    // a label above a button has nowhere to be drawn yet.
+    let hint = |content, name: &str| {
+        if shell.session {
+            content
+        } else {
+            with_tooltip(p, content, name)
+        }
+    };
 
     let start = button(container(icon(icons::START, 24.0, color(p.accent))).center(40.0))
         .padding(0)
@@ -147,29 +168,25 @@ fn with_tooltip<'a>(p: Palette, content: Element<'a, Message>, name: &str) -> El
         .into()
 }
 
-/// A dismissable message above the taskbar, e.g. when an app fails to start.
+/// A short message above the clock, e.g. when an app fails to start.
 fn notice(shell: &Shell) -> Element<'_, Message> {
     let p = shell.palette();
-    let Some(message) = &shell.notice else {
-        return gap::vertical().height(0).into();
-    };
-    let card = container(
-        row![
-            text(message).size(type_size::BODY),
-            button(text("Dismiss").size(type_size::BODY).color(color(p.accent)))
-                .padding([space::XS, space::SM])
-                .style(style::ghost(p, false, radius::CONTROL))
-                .on_press(Message::DismissNotice),
-        ]
-        .spacing(space::LG)
-        .align_y(Alignment::Center),
+    opaque(
+        container(
+            row![
+                text(&shell.notice).size(type_size::BODY),
+                button(text("OK").size(type_size::BODY).color(color(p.accent)))
+                    .padding([space::XS, space::MD])
+                    .style(style::ghost(p, false, radius::CONTROL))
+                    .on_press(Message::ClosePanel),
+            ]
+            .spacing(space::LG)
+            .align_y(Alignment::Center),
+        )
+        .max_width(480)
+        .padding([space::MD, space::LG])
+        .style(move |_| style::panel(p)),
     )
-    .padding([space::SM, space::LG])
-    .style(move |_| style::panel(p));
-    container(card)
-        .align_right(Fill)
-        .padding(Padding::ZERO.bottom(space::SM).right(space::SM))
-        .into()
 }
 
 /// An app's icon, or a coloured square with its initial when it has none.

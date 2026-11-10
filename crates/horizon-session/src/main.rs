@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 /// The compositor used until `horizon-comp` exists. See `docs/ROADMAP.md`.
 const DEFAULT_COMPOSITOR: &str = "cosmic-comp";
-const DEFAULT_SHELL: &str = "horizon-shell";
+const DEFAULT_SHELL: &str = "horizon-shell --session";
 
 const SOCKET_TIMEOUT: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(100);
