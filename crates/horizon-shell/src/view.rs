@@ -3,6 +3,7 @@
 //! in one window (`desktop`).
 
 use horizon_core::apps::App;
+use horizon_core::system::{Link, Security};
 use horizon_core::theme::{radius, space, type_size, Mode, Palette};
 use iced::widget::text::Wrapping;
 use iced::widget::{
@@ -13,7 +14,7 @@ use iced::{window, Alignment, Element, Fill, Font, Padding};
 
 use crate::icons::{self, icon};
 use crate::style::{self, color};
-use crate::{AppIcon, Message, Panel, Power, Shell, Switch, SEARCH_ID};
+use crate::{AppIcon, Message, Panel, Power, Shell, PASSWORD_ID, SEARCH_ID};
 
 pub const TASKBAR_HEIGHT: f32 = 48.0;
 /// Pinned apps per row in the Start menu.
@@ -120,14 +121,34 @@ fn taskbar(shell: &Shell) -> Element<'_, Message> {
         left = left.push(hint(launch.into(), &app.name));
     }
 
-    let wifi = if shell.wifi { icons::WIFI } else { icons::WIFI_OFF };
+    let ink = color(p.text);
     let mut status = Row::new().spacing(space::MD).align_y(Alignment::Center);
-    if shell.do_not_disturb {
-        status = status.push(icon(icons::MOON, 16.0, color(p.text)));
+    status = status.push(icon(network_icon(&shell.status.link), 16.0, ink));
+    let muted_sound = shell.status.volume.is_some_and(|v| v.muted || v.level == 0.0);
+    status = status.push(icon(
+        if muted_sound {
+            icons::VOLUME_MUTE
+        } else {
+            icons::VOLUME
+        },
+        16.0,
+        ink,
+    ));
+    if let Some(battery) = shell.status.battery {
+        let source = if battery.charging {
+            icons::CHARGING
+        } else {
+            icons::BATTERY
+        };
+        status = status.push(
+            row![
+                icon(source, 18.0, ink),
+                text(format!("{}%", battery.percent)).size(type_size::CAPTION)
+            ]
+            .spacing(space::XS)
+            .align_y(Alignment::Center),
+        );
     }
-    status = status
-        .push(icon(wifi, 16.0, color(p.text)))
-        .push(icon(icons::VOLUME, 16.0, color(p.text)));
     let status = button(container(status).center_y(40.0))
         .padding([0.0, space::MD])
         .style(style::ghost(p, shell.panel == Panel::Quick, radius::CONTROL))
@@ -389,32 +410,65 @@ fn scroll<'a>(content: Column<'a, Message>) -> Element<'a, Message> {
         .into()
 }
 
+/// The taskbar and quick-settings icon for the network connection.
+fn network_icon(link: &Link) -> &'static str {
+    match link {
+        Link::Wifi { .. } => icons::WIFI,
+        Link::Wired => icons::ETHERNET,
+        Link::Offline | Link::Unknown => icons::WIFI_OFF,
+    }
+}
+
 fn quick_settings(shell: &Shell) -> Element<'_, Message> {
     let p = shell.palette();
     let muted = color(p.text_muted);
+    let status = &shell.status;
 
-    let tile = |source: &'static str, name: &'static str, state: String, on: bool, message: Message| {
-        let ink = color(if on { p.on_accent } else { p.text });
-        let detail = if on { ink } else { muted };
-        button(
-            row![
-                icon(source, 18.0, ink),
-                column![
-                    text(name).size(type_size::BODY).font(MEDIUM),
-                    text(state).size(type_size::CAPTION).color(detail),
+    // A toggle tile. `message` is `None` when the computer lacks that part.
+    let tile =
+        |source: &'static str, name: &'static str, state: String, on: bool, message: Option<Message>| {
+            let ink = color(if on { p.on_accent } else { p.text });
+            let detail = if on { ink } else { muted };
+            button(
+                row![
+                    icon(source, 18.0, ink),
+                    column![
+                        text(name).size(type_size::BODY).font(MEDIUM),
+                        text(state)
+                            .size(type_size::CAPTION)
+                            .color(detail)
+                            .wrapping(Wrapping::None),
+                    ]
+                    .spacing(1.0)
+                    .clip(true),
                 ]
-                .spacing(1.0),
-            ]
-            .spacing(space::MD)
-            .align_y(Alignment::Center),
-        )
-        .width(Fill)
-        .padding([space::MD, space::LG])
-        .style(style::tile(p, on))
-        .on_press(message)
-    };
+                .spacing(space::MD)
+                .align_y(Alignment::Center),
+            )
+            .width(Fill)
+            .padding([space::MD, space::LG])
+            .style(style::tile(p, on))
+            .on_press_maybe(message)
+        };
     let on_off = |on: bool| if on { "On" } else { "Off" }.to_string();
 
+    let wifi_on = status.wifi == Some(true);
+    let wifi_state = match (&status.wifi, &status.link) {
+        (None, _) => "No Wi-Fi".to_string(),
+        (Some(false), _) => "Off".to_string(),
+        (Some(true), Link::Wifi { name }) => shortened(name, 16),
+        (Some(true), _) => "Not connected".to_string(),
+    };
+    let bluetooth_state = match status.bluetooth {
+        None => "No Bluetooth".to_string(),
+        Some(on) => on_off(on),
+    };
+    let sound_muted = status.volume.is_some_and(|v| v.muted);
+    let sound_state = match status.volume {
+        None => "No sound device".to_string(),
+        Some(v) if v.muted => "Muted".to_string(),
+        Some(_) => "On".to_string(),
+    };
     let mode = shell.config.appearance.mode;
     let theme_state = match mode {
         Mode::Auto => "Auto: light by day".to_string(),
@@ -424,62 +478,261 @@ fn quick_settings(shell: &Shell) -> Element<'_, Message> {
     let tiles = column![
         row![
             tile(
-                icons::WIFI,
+                if wifi_on { icons::WIFI } else { icons::WIFI_OFF },
                 "Wi-Fi",
-                on_off(shell.wifi),
-                shell.wifi,
-                Message::Flip(Switch::Wifi)
+                wifi_state,
+                wifi_on,
+                status.wifi.map(|on| Message::SetWifi(!on)),
             ),
             tile(
                 icons::BLUETOOTH,
                 "Bluetooth",
-                on_off(shell.bluetooth),
-                shell.bluetooth,
-                Message::Flip(Switch::Bluetooth)
+                bluetooth_state,
+                status.bluetooth == Some(true),
+                status.bluetooth.map(|on| Message::SetBluetooth(!on)),
             ),
         ]
         .spacing(space::SM),
         row![
             tile(
-                icons::MOON,
-                "Do not disturb",
-                on_off(shell.do_not_disturb),
-                shell.do_not_disturb,
-                Message::Flip(Switch::DoNotDisturb)
+                if sound_muted {
+                    icons::VOLUME_MUTE
+                } else {
+                    icons::VOLUME
+                },
+                "Sound",
+                sound_state,
+                false,
+                status.volume.map(|_| Message::ToggleMute),
             ),
-            tile(icons::CONTRAST, "Theme", theme_state, false, Message::CycleMode),
+            tile(
+                icons::CONTRAST,
+                "Theme",
+                theme_state,
+                false,
+                Some(Message::CycleMode)
+            ),
         ]
         .spacing(space::SM),
     ]
     .spacing(space::SM);
 
-    let level = |source: &'static str, value: f32, message: fn(f32) -> Message| {
-        row![
-            icon(source, 18.0, muted),
-            slider(0.0..=100.0, value, message).style(style::level(p)),
-        ]
-        .spacing(space::MD)
-        .align_y(Alignment::Center)
-    };
+    let mut body = Column::new().spacing(space::LG).push(tiles);
 
-    let caption = text("Preview: only Theme is connected to the system so far.")
-        .size(type_size::CAPTION)
-        .color(muted);
+    // Wi-Fi networks: a row that opens the list. It stays in place when
+    // Wi-Fi is off (greyed out), so the tiles above never move under the
+    // pointer when something is switched.
+    if status.wifi.is_some() {
+        let chevron = if shell.show_networks && wifi_on {
+            icons::CHEVRON_DOWN
+        } else {
+            icons::CHEVRON_RIGHT
+        };
+        let ink = if wifi_on { color(p.text) } else { muted };
+        body = body.push(
+            button(
+                row![
+                    text("Wi-Fi networks").size(type_size::BODY).color(ink),
+                    gap::horizontal(),
+                    icon(chevron, 16.0, muted),
+                ]
+                .align_y(Alignment::Center),
+            )
+            .width(Fill)
+            .padding([space::SM, space::MD])
+            .style(style::ghost(p, shell.show_networks && wifi_on, radius::CONTROL))
+            .on_press_maybe(wifi_on.then_some(Message::ShowNetworks(!shell.show_networks))),
+        );
+        if shell.show_networks && wifi_on {
+            body = body.push(network_list(shell));
+        }
+    }
+
+    if status.volume.is_some() {
+        body = body.push(
+            row![
+                button(icon(
+                    if sound_muted {
+                        icons::VOLUME_MUTE
+                    } else {
+                        icons::VOLUME
+                    },
+                    18.0,
+                    muted
+                ))
+                .padding(space::XS)
+                .style(style::ghost(p, false, radius::CONTROL))
+                .on_press(Message::ToggleMute),
+                slider(0.0..=100.0, shell.volume, Message::Volume)
+                    .on_release(Message::VolumeReleased)
+                    .style(style::level(p)),
+                text(format!("{:.0}", shell.volume))
+                    .size(type_size::CAPTION)
+                    .color(muted)
+                    .width(28),
+            ]
+            .spacing(space::MD)
+            .align_y(Alignment::Center),
+        );
+    }
+    if status.brightness.is_some() {
+        body = body.push(
+            row![
+                container(icon(icons::SUN, 18.0, muted)).padding(space::XS),
+                slider(5.0..=100.0, shell.brightness, Message::Brightness)
+                    .on_release(Message::BrightnessReleased)
+                    .style(style::level(p)),
+                text(format!("{:.0}", shell.brightness))
+                    .size(type_size::CAPTION)
+                    .color(muted)
+                    .width(28),
+            ]
+            .spacing(space::MD)
+            .align_y(Alignment::Center),
+        );
+    }
+
+    let mut footer = Row::new().spacing(space::SM).align_y(Alignment::Center);
+    if let Some(battery) = status.battery {
+        let state = if battery.charging { ", charging" } else { "" };
+        footer = footer.push(
+            row![
+                icon(
+                    if battery.charging {
+                        icons::CHARGING
+                    } else {
+                        icons::BATTERY
+                    },
+                    18.0,
+                    muted
+                ),
+                text(format!("{}%{state}", battery.percent)).size(type_size::CAPTION + 1.0),
+            ]
+            .spacing(space::SM)
+            .align_y(Alignment::Center),
+        );
+    }
+    footer = footer.push(gap::horizontal());
+    if status.bluetooth == Some(true) {
+        footer = footer.push(
+            button(
+                text("Bluetooth devices")
+                    .size(type_size::CAPTION + 1.0)
+                    .color(color(p.accent)),
+            )
+            .padding([space::XS, space::SM])
+            .style(style::ghost(p, false, radius::CONTROL))
+            .on_press(Message::BluetoothDevices),
+        );
+    }
+    body = body.push(footer);
+
+    if shell.busy {
+        body = body.push(text("Working\u{2026}").size(type_size::CAPTION).color(muted));
+    }
+    if let Some(problem) = &shell.problem {
+        body = body.push(
+            text(problem)
+                .size(type_size::CAPTION + 1.0)
+                .color(color(p.danger)),
+        );
+    }
 
     opaque(
-        container(
-            column![
-                tiles,
-                level(icons::VOLUME, shell.volume, Message::Volume),
-                level(icons::SUN, shell.brightness, Message::Brightness),
-                caption,
-            ]
-            .spacing(space::LG),
-        )
-        .width(380)
-        .padding(space::LG)
-        .style(move |_| style::panel(p)),
+        container(body)
+            .width(380)
+            .padding(space::LG)
+            .style(move |_| style::panel(p)),
     )
+}
+
+/// The Wi-Fi networks in range, with a password field under the one being
+/// joined.
+fn network_list(shell: &Shell) -> Element<'_, Message> {
+    let p = shell.palette();
+    let muted = color(p.text_muted);
+    if shell.networks.is_empty() {
+        return container(
+            text("Looking for networks\u{2026}")
+                .size(type_size::CAPTION + 1.0)
+                .color(muted),
+        )
+        .padding([0.0, space::MD])
+        .into();
+    }
+    let mut list = Column::new().spacing(2.0);
+    for network in shell.networks.iter().take(8) {
+        let detail = if network.active {
+            "Connected"
+        } else if network.saved {
+            "Saved"
+        } else {
+            match network.security {
+                Security::Open => "Open",
+                Security::Password => "Secured",
+                Security::Enterprise => "Company login",
+            }
+        };
+        let mut line = row![
+            icon(
+                icons::WIFI,
+                16.0,
+                if network.signal >= 40 {
+                    color(p.text)
+                } else {
+                    muted
+                }
+            ),
+            column![
+                text(shortened(&network.name, 28))
+                    .size(type_size::BODY)
+                    .wrapping(Wrapping::None),
+                text(detail).size(type_size::CAPTION).color(if network.active {
+                    color(p.accent)
+                } else {
+                    muted
+                }),
+            ]
+            .spacing(1.0)
+            .width(Fill),
+        ]
+        .spacing(space::MD)
+        .align_y(Alignment::Center);
+        if network.security != Security::Open {
+            line = line.push(icon(icons::LOCK, 14.0, muted));
+        }
+        let picked = shell.picked.as_ref() == Some(&network.name);
+        list = list.push(
+            button(line)
+                .width(Fill)
+                .padding([space::SM, space::MD])
+                .style(style::ghost(p, picked || network.active, radius::CONTROL))
+                .on_press(Message::PickNetwork(network.name.clone())),
+        );
+        if picked && !network.saved && network.security == Security::Password {
+            let ready = !shell.password.is_empty() && !shell.busy;
+            list = list.push(
+                row![
+                    text_input("Password", &shell.password)
+                        .id(PASSWORD_ID)
+                        .secure(true)
+                        .size(type_size::BODY)
+                        .padding([space::SM, space::MD])
+                        .style(style::password_field(p))
+                        .on_input(Message::Password)
+                        .on_submit_maybe(ready.then_some(Message::Connect)),
+                    button(text("Connect").size(type_size::BODY).color(color(p.on_accent)))
+                        .padding([space::SM, space::MD])
+                        .style(style::tile(p, true))
+                        .on_press_maybe(ready.then_some(Message::Connect)),
+                ]
+                .spacing(space::SM)
+                .padding([space::XS, space::MD])
+                .align_y(Alignment::Center),
+            );
+        }
+    }
+    scrollable(list).height(iced::Shrink).into()
 }
 
 #[cfg(test)]

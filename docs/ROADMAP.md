@@ -50,11 +50,14 @@ Goal: log in to "Horizon" on a real machine and use it.
 
 Goal: every control in quick settings is real.
 
-- [ ] Wi-Fi and wired network (NetworkManager)
-- [ ] Bluetooth (BlueZ)
-- [ ] Volume and output device (PipeWire)
-- [ ] Battery and power profile (UPower)
-- [ ] Brightness, lock, sleep, restart, shut down (logind)
+- [x] Wi-Fi and wired network (NetworkManager): on/off, network list, password
+- [x] Bluetooth (BlueZ) on/off; pairing through Blueman for now
+- [x] Volume and mute (PipeWire)
+- [ ] Choosing the sound output device
+- [x] Battery level and charging
+- [ ] Power profile
+- [x] Brightness, restart, shut down
+- [ ] Lock and sleep
 - [ ] Notifications service and notification list with Do not disturb
 - [ ] Start menu power button: lock, sleep, restart, shut down, sign out
 - [ ] Auto theme from sunrise and sunset; apps follow the system theme

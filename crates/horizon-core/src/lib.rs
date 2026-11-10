@@ -10,6 +10,7 @@ use std::{env, fs, io};
 pub mod apps;
 pub mod catalog;
 pub mod config;
+pub mod system;
 pub mod theme;
 
 /// Writes `text` to `path` by writing a temporary file and renaming it, so a

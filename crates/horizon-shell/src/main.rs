@@ -24,6 +24,7 @@ use chrono::{DateTime, Local};
 use horizon_core::apps::{self, App};
 use horizon_core::catalog::Catalog;
 use horizon_core::config::Config;
+use horizon_core::system::{self, Security, Status, WifiNetwork};
 use horizon_core::theme::{self, Mode, Palette, Scheme};
 use iced::keyboard::{self, key::Named, Key};
 use iced::widget::{image, operation, svg};
@@ -193,13 +194,10 @@ impl Power {
     }
 }
 
-/// Quick-settings switches that are not connected to system services yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Switch {
-    Wifi,
-    Bluetooth,
-    DoNotDisturb,
-}
+/// The text field for a Wi-Fi password in quick settings.
+const PASSWORD_ID: &str = "wifi-password";
+/// How often the network, sound and battery state is read again, in seconds.
+const STATUS_EVERY: u32 = 10;
 
 /// An app's own icon, loaded from the icon directories.
 enum AppIcon {
@@ -223,9 +221,24 @@ enum Message {
     Launch(String),
     CycleMode,
     Power(Power),
-    Flip(Switch),
+    /// The system state was read in the background.
+    StatusRead(Status),
+    NetworksRead(Vec<WifiNetwork>),
+    /// A change to the system finished, or failed with this message.
+    Applied(Result<(), String>),
+    SetWifi(bool),
+    SetBluetooth(bool),
+    ToggleMute,
+    /// The volume slider moved (0 to 100). It is applied when released.
     Volume(f32),
+    VolumeReleased,
     Brightness(f32),
+    BrightnessReleased,
+    ShowNetworks(bool),
+    PickNetwork(String),
+    Password(String),
+    Connect,
+    BluetoothDevices,
 }
 
 struct Shell {
@@ -246,11 +259,27 @@ struct Shell {
     panel: Panel,
     query: String,
     selected: usize,
-    wifi: bool,
-    bluetooth: bool,
-    do_not_disturb: bool,
+    /// Network, sound, brightness, Bluetooth and battery, as last read.
+    status: Status,
+    /// True while a background read of `status` is running.
+    reading_status: bool,
+    /// Seconds since `status` was last read.
+    status_age: u32,
+    /// Slider positions, 0 to 100. They follow `status` except while the
+    /// user is dragging them.
     volume: f32,
     brightness: f32,
+    adjusting: bool,
+    /// The Wi-Fi network list in quick settings.
+    show_networks: bool,
+    networks: Vec<WifiNetwork>,
+    /// The network whose password is being typed.
+    picked: Option<String>,
+    password: String,
+    /// True while connecting to a network or applying another change.
+    busy: bool,
+    /// Why the last change failed, shown in quick settings.
+    problem: Option<String>,
     /// The text shown by `Panel::Notice`.
     notice: String,
     /// True when running as layer-shell surfaces rather than in a window.
@@ -299,11 +328,18 @@ impl Shell {
             panel: Panel::None,
             query: String::new(),
             selected: 0,
-            wifi: true,
-            bluetooth: false,
-            do_not_disturb: false,
-            volume: 60.0,
-            brightness: 80.0,
+            status: Status::default(),
+            reading_status: true,
+            status_age: 0,
+            volume: 0.0,
+            brightness: 0.0,
+            adjusting: false,
+            show_networks: false,
+            networks: Vec::new(),
+            picked: None,
+            password: String::new(),
+            busy: false,
+            problem: None,
             notice,
             session: options.session,
             wallpaper_surface: None,
@@ -335,6 +371,7 @@ impl Shell {
             wallpaper,
             shell.open(first_panel),
             refresh_catalog(cached, cache_path),
+            background(system::status).map(Message::StatusRead),
         ]);
         (shell, task)
     }
@@ -415,6 +452,19 @@ impl Shell {
         self.panel = panel;
         self.query.clear();
         self.selected = 0;
+        self.picked = None;
+        self.password.clear();
+        self.problem = None;
+        self.show_networks = false;
+        let read = if panel == Panel::Quick {
+            self.read_status()
+        } else {
+            Task::none()
+        };
+        self.open_surface(panel).chain(read)
+    }
+
+    fn open_surface(&mut self, panel: Panel) -> Task<Message> {
         if !self.session {
             return self.focus_search();
         }
@@ -437,6 +487,38 @@ impl Shell {
                 self.panel_surface = Some(id);
                 open.chain(self.focus_search())
             }
+        }
+    }
+
+    /// Reads the system state again, unless a read is already running.
+    fn read_status(&mut self) -> Task<Message> {
+        if self.reading_status {
+            return Task::none();
+        }
+        self.reading_status = true;
+        self.status_age = 0;
+        background(system::status).map(Message::StatusRead)
+    }
+
+    /// Runs a change to the system in the background. In preview mode
+    /// nothing is changed, so the developer's own computer is left alone.
+    fn apply(&mut self, change: impl FnOnce() -> Result<(), String> + Send + 'static) -> Task<Message> {
+        self.problem = None;
+        if !self.session {
+            self.problem = Some("Preview: changes are not applied to this computer.".into());
+            return Task::none();
+        }
+        self.busy = true;
+        background(change).map(Message::Applied)
+    }
+
+    fn show_networks(&mut self, show: bool) -> Task<Message> {
+        self.show_networks = show;
+        self.picked = None;
+        if show {
+            background(system::wifi_networks).map(Message::NetworksRead)
+        } else {
+            Task::none()
         }
     }
 
@@ -464,7 +546,125 @@ impl Shell {
             Message::Tick => {
                 self.now = Local::now();
                 self.refresh_scheme();
+                self.status_age += 1;
+                if self.status_age >= STATUS_EVERY {
+                    return self.read_status();
+                }
             }
+            Message::StatusRead(status) => {
+                self.reading_status = false;
+                self.status_age = 0;
+                if !self.adjusting {
+                    if let Some(volume) = status.volume {
+                        self.volume = volume.level * 100.0;
+                    }
+                    if let Some(brightness) = status.brightness {
+                        self.brightness = brightness;
+                    }
+                }
+                let wifi_turned_on = status.wifi == Some(true) && self.status.wifi != Some(true);
+                self.status = status;
+                if self.show_networks && wifi_turned_on {
+                    return self.show_networks(true);
+                }
+            }
+            Message::NetworksRead(networks) => self.networks = networks,
+            Message::Applied(result) => {
+                self.busy = false;
+                self.adjusting = false;
+                match result {
+                    Err(problem) => self.problem = Some(problem),
+                    Ok(()) => {
+                        self.picked = None;
+                        self.password.clear();
+                    }
+                }
+                let networks = if self.show_networks {
+                    background(system::wifi_networks).map(Message::NetworksRead)
+                } else {
+                    Task::none()
+                };
+                // A read started before the change would show the old state.
+                self.reading_status = false;
+                return Task::batch([self.read_status(), networks]);
+            }
+            Message::SetWifi(on) => {
+                if let Some(wifi) = self.status.wifi.as_mut() {
+                    *wifi = on;
+                }
+                return self.apply(move || system::set_wifi(on));
+            }
+            Message::SetBluetooth(on) => {
+                if let Some(bluetooth) = self.status.bluetooth.as_mut() {
+                    *bluetooth = on;
+                }
+                return self.apply(move || system::set_bluetooth(on));
+            }
+            Message::ToggleMute => {
+                if let Some(volume) = self.status.volume.as_mut() {
+                    volume.muted = !volume.muted;
+                    let muted = volume.muted;
+                    return self.apply(move || system::set_muted(muted));
+                }
+            }
+            Message::Volume(level) => {
+                self.adjusting = true;
+                self.volume = level;
+            }
+            Message::VolumeReleased => {
+                let level = self.volume / 100.0;
+                return self.apply(move || system::set_volume(level));
+            }
+            Message::Brightness(percent) => {
+                self.adjusting = true;
+                self.brightness = percent;
+            }
+            Message::BrightnessReleased => {
+                let percent = self.brightness;
+                return self.apply(move || system::set_brightness(percent));
+            }
+            Message::ShowNetworks(show) => return self.show_networks(show),
+            Message::PickNetwork(name) => {
+                let Some(network) = self.networks.iter().find(|n| n.name == name).cloned() else {
+                    return Task::none();
+                };
+                if network.active || self.busy {
+                    return Task::none();
+                }
+                if network.security == Security::Enterprise {
+                    self.problem = Some(format!(
+                        "{name} needs a company login, which is not supported yet."
+                    ));
+                    return Task::none();
+                }
+                self.picked = Some(name);
+                self.password.clear();
+                if network.saved || network.security == Security::Open {
+                    return self.apply(move || system::connect_wifi(&network, None));
+                }
+                return operation::focus(PASSWORD_ID);
+            }
+            Message::Password(password) => self.password = password,
+            Message::Connect => {
+                let picked = self.picked.clone();
+                let network = self
+                    .networks
+                    .iter()
+                    .find(|n| Some(&n.name) == picked.as_ref())
+                    .cloned();
+                let Some(network) = network else {
+                    return Task::none();
+                };
+                if self.busy {
+                    return Task::none();
+                }
+                let password = self.password.clone();
+                return self.apply(move || system::connect_wifi(&network, Some(&password)));
+            }
+            Message::BluetoothDevices => match std::process::Command::new("blueman-manager").spawn() {
+                Ok(_) => return self.open(Panel::None),
+                Err(problem) => self.problem = Some(format!("Could not open Bluetooth devices: {problem}")),
+            },
             // The search field can only take focus once its surface exists.
             Message::SurfaceOpened(id) if self.panel_surface == Some(id) => return self.focus_search(),
             Message::SurfaceOpened(_) => {}
@@ -514,16 +714,6 @@ impl Shell {
                     return self.notify(format!("Could not {}: {problem}", action.verb()));
                 }
             }
-            Message::Flip(switch) => {
-                let value = match switch {
-                    Switch::Wifi => &mut self.wifi,
-                    Switch::Bluetooth => &mut self.bluetooth,
-                    Switch::DoNotDisturb => &mut self.do_not_disturb,
-                };
-                *value = !*value;
-            }
-            Message::Volume(volume) => self.volume = volume,
-            Message::Brightness(brightness) => self.brightness = brightness,
             // Layer-shell requests added by `to_layer_message`: the runtime
             // acts on them before they could reach this function.
             _ => {}
@@ -546,6 +736,16 @@ impl Shell {
             }),
         ])
     }
+}
+
+/// Runs `work` on its own thread, so slow system tools never freeze the
+/// shell, and delivers its result as a task.
+fn background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Task<T> {
+    let (sender, receiver) = iced::futures::channel::oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(work());
+    });
+    Task::future(async move { receiver.await.ok() }).and_then(Task::done)
 }
 
 /// Panel toggles requested by `horizon-shell --toggle`, e.g. from the

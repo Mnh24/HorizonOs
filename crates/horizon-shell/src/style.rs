@@ -166,6 +166,26 @@ pub fn search_field(p: Palette) -> impl Fn(&iced::Theme, text_input::Status) -> 
     }
 }
 
+/// A text field on a panel, such as the Wi-Fi password.
+pub fn password_field(p: Palette) -> impl Fn(&iced::Theme, text_input::Status) -> text_input::Style {
+    move |_, status| text_input::Style {
+        background: color(p.surface_alt).into(),
+        border: Border {
+            color: if matches!(status, text_input::Status::Focused { .. }) {
+                color(p.accent)
+            } else {
+                color(p.border)
+            },
+            width: 1.0,
+            radius: radius::CONTROL.into(),
+        },
+        icon: color(p.text_muted),
+        placeholder: color(p.text_muted),
+        value: color(p.text),
+        selection: alpha(p.accent, 0.35),
+    }
+}
+
 pub fn level(p: Palette) -> impl Fn(&iced::Theme, slider::Status) -> slider::Style {
     move |_, _| slider::Style {
         rail: slider::Rail {

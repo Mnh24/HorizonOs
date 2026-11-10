@@ -32,10 +32,6 @@ icon!(
 );
 icon!(BLUETOOTH, r#"<path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/>"#);
 icon!(
-    MOON,
-    r#"<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>"#
-);
-icon!(
     CONTRAST,
     r#"<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 7.5l6.2-2"/><path d="M12 12h9"/><path d="M12 16.5l6.2 2"/>"#
 );
@@ -56,6 +52,29 @@ icon!(
     RESTART,
     r#"<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>"#
 );
+
+icon!(
+    ETHERNET,
+    r#"<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M8 12V9M12 12V9M16 12V9"/>"#
+);
+icon!(
+    VOLUME_MUTE,
+    r#"<path d="M4 9.5h3l5-4v13l-5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>"#
+);
+icon!(
+    BATTERY,
+    r#"<rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M22 10.5v3"/>"#
+);
+icon!(
+    CHARGING,
+    r#"<rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M22 10.5v3"/><path d="M11.5 8.5l-2.5 4h4l-2.5 3"/>"#
+);
+icon!(
+    LOCK,
+    r#"<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>"#
+);
+icon!(CHEVRON_RIGHT, r#"<path d="M9 6l6 6-6 6"/>"#);
+icon!(CHEVRON_DOWN, r#"<path d="M6 9l6 6 6-6"/>"#);
 
 /// An icon of `size` logical pixels, tinted with `color`.
 pub fn icon<'a>(source: &'static str, size: f32, color: Color) -> Svg<'a> {

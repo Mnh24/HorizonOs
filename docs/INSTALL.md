@@ -98,8 +98,9 @@ network work.
 
 - If you chose not to sign in automatically, the computer starts at a text
   prompt: type your user name and password, and the desktop starts.
-- **Internet by cable** works by itself. **Wi-Fi** is set up in a terminal for
-  now: open *Foot*, run `iwctl`, then `station wlan0 connect "Network name"`.
+- **Internet by cable** works by itself. For **Wi-Fi**, click the network and
+  sound icons at the bottom right, open **Wi-Fi networks**, pick your network
+  and type its password.
 - **Updates**: open *Foot* and run `sudo pacman -Syu`.
 - **Windows programs**: Wine is included. In *Thunar* (the file manager),
   right-click a `.exe` file and open it with *Wine Windows Program Loader*,
@@ -122,8 +123,9 @@ network work.
 
 ## Known limits of this version
 
-- No graphical login screen, no Wi-Fi, sound or brightness controls in the
-  desktop yet (the quick-settings switches are placeholders).
+- No graphical login screen yet.
+- Bluetooth devices are paired in a separate window (*Bluetooth devices* in
+  quick settings), not in the panel itself.
 - The taskbar does not show running windows yet; use `Alt+Tab`.
 - Sleep, lock and sign-out are not in the Start menu yet (Shut down and
   Restart are).
