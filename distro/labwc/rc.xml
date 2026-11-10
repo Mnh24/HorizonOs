@@ -32,6 +32,17 @@
     <keybind key="W-t">
       <action name="Execute" command="foot" />
     </keybind>
+    <!-- Print Screen saves the whole screen; Win+Shift+S lets you pick an area.
+         Pictures go to Pictures/Screenshots. -->
+    <keybind key="Print">
+      <action name="Execute" command="sh -c 'dir=$(xdg-user-dir PICTURES)/Screenshots; mkdir -p &quot;$dir&quot; &amp;&amp; grim &quot;$dir/$(date +%Y-%m-%d_%H-%M-%S).png&quot;'" />
+    </keybind>
+    <keybind key="W-S-s">
+      <action name="Execute" command="sh -c 'dir=$(xdg-user-dir PICTURES)/Screenshots; mkdir -p &quot;$dir&quot; &amp;&amp; grim -g &quot;$(slurp)&quot; &quot;$dir/$(date +%Y-%m-%d_%H-%M-%S).png&quot;'" />
+    </keybind>
+    <keybind key="C-S-Escape">
+      <action name="Execute" command="xfce4-taskmanager" />
+    </keybind>
     <keybind key="W-Up">
       <action name="ToggleMaximize" />
     </keybind>

@@ -14,6 +14,7 @@ use crate::theme::{Mode, Schedule};
 pub struct Config {
     pub appearance: Appearance,
     pub taskbar: Taskbar,
+    pub welcome: Welcome,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -37,6 +38,21 @@ impl Default for Taskbar {
     fn default() -> Self {
         Self {
             pinned: ["thunar", "firefox", "foot"].map(String::from).to_vec(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Welcome {
+    /// Open the Welcome window each time the desktop starts.
+    pub show_at_startup: bool,
+}
+
+impl Default for Welcome {
+    fn default() -> Self {
+        Self {
+            show_at_startup: true,
         }
     }
 }
@@ -106,6 +122,7 @@ mod tests {
         assert_eq!(config.appearance.mode, Mode::Dark);
         assert_eq!(config.appearance.schedule, Schedule::default());
         assert_eq!(config.taskbar, Taskbar::default());
+        assert!(config.welcome.show_at_startup);
     }
 
     #[test]

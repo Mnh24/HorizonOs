@@ -20,7 +20,7 @@ releng=/usr/share/archiso/configs/releng
 [ -d "$releng" ] || { echo "archiso is not installed." >&2; exit 1; }
 
 echo "==> Building the HorizonOS programs"
-(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session)
+(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome)
 
 echo "==> Preparing the image profile"
 profile=$work/profile
@@ -43,10 +43,12 @@ enable() { # enable <unit> <target>
     mkdir -p "$root/etc/systemd/system/$2.wants"
     ln -sf "/usr/lib/systemd/system/$1" "$root/etc/systemd/system/$2.wants/$1"
 }
-enable systemd-networkd.service multi-user.target
+enable NetworkManager.service multi-user.target
 enable systemd-resolved.service sysinit.target
 enable systemd-timesyncd.service sysinit.target
-enable iwd.service multi-user.target
+enable bluetooth.service bluetooth.target
+# NetworkManager manages all connections; Arch's networkd files would fight it.
+rm -rf "$root/etc/systemd/network" "$root/etc/systemd/networkd.conf.d" "$root/etc/systemd/system/systemd-networkd-wait-online.service.d"
 mkdir -p "$root/etc/systemd/system/multi-user.target.wants"
 ln -sf /etc/systemd/system/pacman-init.service "$root/etc/systemd/system/multi-user.target.wants/pacman-init.service"
 
@@ -54,6 +56,7 @@ ln -sf /etc/systemd/system/pacman-init.service "$root/etc/systemd/system/multi-u
 cp -r "$repo/distro/iso/airootfs/." "$root/"
 install -Dm755 "$repo/target/release/horizon-shell" "$root/usr/bin/horizon-shell"
 install -Dm755 "$repo/target/release/horizon-session" "$root/usr/bin/horizon-session"
+install -Dm755 "$repo/target/release/horizon-welcome" "$root/usr/bin/horizon-welcome"
 install -Dm644 "$repo/distro/labwc/rc.xml" "$root/usr/share/horizon/labwc/rc.xml"
 install -Dm644 "$repo/distro/iso/horizon-session.desktop" "$root/usr/share/wayland-sessions/horizon.desktop"
 echo horizon-live >"$root/etc/hostname"
@@ -77,6 +80,8 @@ file_permissions=(
   ["/etc/sudoers.d/live"]="0:0:440"
   ["/usr/bin/horizon-shell"]="0:0:755"
   ["/usr/bin/horizon-session"]="0:0:755"
+  ["/usr/bin/horizon-welcome"]="0:0:755"
+  ["/usr/local/bin/horizon-install-gaming"]="0:0:755"
   ["/usr/local/bin/horizon-install"]="0:0:755"
   ["/usr/local/bin/horizon-install-window"]="0:0:755"
 )

@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 /// The window manager used until `horizon-comp` exists. See `docs/ROADMAP.md`.
 const DEFAULT_COMPOSITOR: &str = "labwc -C /usr/share/horizon/labwc";
 const DEFAULT_SHELL: &str = "horizon-shell --session";
+/// Started once, after the shell. It exits at once if the user turned it off.
+const DEFAULT_WELCOME: &str = "horizon-welcome --startup";
 
 /// Generous on purpose: on an old PC with a cold hard drive, loading the
 /// window manager and the graphics drivers alone can take over 15 seconds.
@@ -60,6 +62,13 @@ fn run() -> Result<ExitCode, String> {
     let mut shell = spawn(&shell_command).ok();
     if shell.is_none() {
         eprintln!("horizon-session: could not start the shell; the session continues without it");
+    }
+    // HORIZON_WELCOME="" turns the Welcome window off for this session.
+    let welcome = env::var("HORIZON_WELCOME").unwrap_or_else(|_| DEFAULT_WELCOME.to_string());
+    let welcome = split_command(&welcome);
+    if !welcome.is_empty() {
+        // Not supervised: the user closes it when they are done.
+        let _ = spawn(&welcome);
     }
     let mut shell_started = Instant::now();
     let mut failed_starts = 0;

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome
+Comment=First steps, and apps you can add
+Exec=horizon-welcome
+Icon=help-about
+Keywords=welcome;start;help;office;wordcraft;gridcraft;deckcraft;gaming;steam;

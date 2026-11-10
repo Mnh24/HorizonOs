@@ -20,15 +20,22 @@ edk2-shell
 grub
 efibootmgr
 
-# Used by the installer
+# Used by the installer and the gaming setup
+pciutils
 arch-install-scripts
 dosfstools
 e2fsprogs
 rsync
 
-# Network
-iwd
+# Network and Bluetooth (controlled from quick settings)
+networkmanager
 wireless-regdb
+bluez
+bluez-utils
+blueman
+
+# Screen brightness without administrator rights
+brightnessctl
 
 # Sound
 sof-firmware
@@ -54,8 +61,36 @@ noto-fonts
 # Apps
 foot
 thunar
+thunar-archive-plugin
+tumbler
+ffmpegthumbnailer
 gvfs
+gvfs-mtp
+xdg-user-dirs
 firefox
+
+# Everyday tools: text editor, calculator, photo viewer, archives (zip, 7z,
+# rar), task manager, screenshots (grim + slurp). Firefox opens PDF files.
+mousepad
+galculator
+ristretto
+xarchiver
+7zip
+unrar
+xfce4-taskmanager
+grim
+slurp
+
+# Video and music
+vlc
+vlc-plugins-all
+
+# Office: LibreOffice is the dependable choice for Word, Excel and PowerPoint
+# files. The Craft apps are offered in the Welcome window instead.
+libreoffice-fresh
+
+# Runs AppImage files, the format many apps (including the Craft apps) ship in
+fuse2
 
 # Windows programs. wine-mono (.NET) and wine-gecko (HTML views) are the parts
 # Wine would otherwise ask to download the first time it runs.
