@@ -39,7 +39,7 @@ Goal: log in to "Horizon" on a real machine and use it.
 - [x] Interim window manager chosen and tested: labwc
 - [x] `Win` key opens Start from anywhere
 - [x] Restart and Shut down in the Start menu
-- [ ] Taskbar shows running apps and focuses or starts them
+- [x] Taskbar shows open windows; click to switch, minimise, restore or cycle
 - [ ] Windows keyboard shortcuts: `Alt+Tab`, `Win+D` (show desktop), `Win+E` (Files), `Win+L` (lock), `Alt+F4`
 - [ ] Tooltips and right-click menus on the taskbar (as popup surfaces)
 - [ ] Wallpaper from a user-chosen image

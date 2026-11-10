@@ -15,6 +15,7 @@ mod icons;
 mod ipc;
 mod style;
 mod view;
+mod windows;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -239,6 +240,20 @@ enum Message {
     Password(String),
     Connect,
     BluetoothDevices,
+    /// The window manager's list of open windows changed.
+    WindowsChanged(Vec<windows::Window>),
+    /// A taskbar button was clicked; the key is from [`Shell::taskbar_entries`].
+    TaskbarClick(String),
+}
+
+/// One taskbar button: a pinned app, or an app that is not pinned but has
+/// windows open.
+pub struct TaskbarEntry<'a> {
+    /// Identifies the button in [`Message::TaskbarClick`].
+    pub key: String,
+    pub app: Option<&'a App>,
+    pub label: String,
+    pub windows: Vec<&'a windows::Window>,
 }
 
 struct Shell {
@@ -280,6 +295,8 @@ struct Shell {
     busy: bool,
     /// Why the last change failed, shown in quick settings.
     problem: Option<String>,
+    /// The open app windows, in the order they were opened.
+    windows: Vec<windows::Window>,
     /// The text shown by `Panel::Notice`.
     notice: String,
     /// True when running as layer-shell surfaces rather than in a window.
@@ -340,6 +357,7 @@ impl Shell {
             password: String::new(),
             busy: false,
             problem: None,
+            windows: Vec::new(),
             notice,
             session: options.session,
             wallpaper_surface: None,
@@ -421,6 +439,81 @@ impl Shell {
             self.apps.iter().take(6).collect()
         } else {
             pinned
+        }
+    }
+
+    /// The taskbar buttons: pinned apps first, then other apps with open
+    /// windows, in the order their first window opened.
+    fn taskbar_entries(&self) -> Vec<TaskbarEntry<'_>> {
+        let mut entries: Vec<TaskbarEntry<'_>> = self
+            .pinned_apps()
+            .into_iter()
+            .map(|app| TaskbarEntry {
+                key: format!("app:{}", app.id),
+                app: Some(app),
+                label: app.name.clone(),
+                windows: Vec::new(),
+            })
+            .collect();
+        for window in &self.windows {
+            let owner = entries.iter_mut().find(|entry| {
+                entry
+                    .app
+                    .is_some_and(|app| windows::belongs_to(&window.app_id, &app.id, &app.name))
+                    || (entry.app.is_none() && entry.key == format!("window:{}", window.app_id))
+            });
+            if let Some(entry) = owner {
+                entry.windows.push(window);
+                continue;
+            }
+            let app = self
+                .apps
+                .iter()
+                .find(|app| windows::belongs_to(&window.app_id, &app.id, &app.name));
+            entries.push(TaskbarEntry {
+                key: match app {
+                    Some(app) => format!("app:{}", app.id),
+                    None => format!("window:{}", window.app_id),
+                },
+                app,
+                label: app.map_or_else(|| window.title.clone(), |app| app.name.clone()),
+                windows: vec![window],
+            });
+        }
+        entries
+    }
+
+    /// What a click on a taskbar button does, as on Windows: start the app if
+    /// it has no window; minimise its window if that is the active one;
+    /// otherwise bring its window forward, or the next one if it has several.
+    fn taskbar_click(&mut self, key: &str) -> Task<Message> {
+        let entries = self.taskbar_entries();
+        let Some(entry) = entries.iter().find(|entry| entry.key == key) else {
+            return Task::none();
+        };
+        let request = match entry.windows.as_slice() {
+            [] => None,
+            [only] if only.active => Some(windows::Request::Minimize(only.id)),
+            [only] => Some(windows::Request::Activate(only.id)),
+            several => {
+                let next = match several.iter().position(|w| w.active) {
+                    Some(active) => several[(active + 1) % several.len()],
+                    None => several
+                        .iter()
+                        .find(|w| !w.minimized)
+                        .copied()
+                        .unwrap_or(several[0]),
+                };
+                Some(windows::Request::Activate(next.id))
+            }
+        };
+        match (request, entry.app.map(|app| app.id.clone())) {
+            (Some(request), _) => {
+                windows::request(request);
+                self.open(Panel::None)
+            }
+            (None, Some(id)) => self.launch(&id),
+            (None, None) => Task::none(),
         }
     }
 
@@ -661,6 +754,8 @@ impl Shell {
                 let password = self.password.clone();
                 return self.apply(move || system::connect_wifi(&network, Some(&password)));
             }
+            Message::WindowsChanged(windows) => self.windows = windows,
+            Message::TaskbarClick(key) => return self.taskbar_click(&key),
             Message::BluetoothDevices => match std::process::Command::new("blueman-manager").spawn() {
                 Ok(_) => return self.open(Panel::None),
                 Err(problem) => self.problem = Some(format!("Could not open Bluetooth devices: {problem}")),
@@ -722,7 +817,13 @@ impl Shell {
     }
 
     fn subscription(&self) -> Subscription<Message> {
+        let windows = if self.session {
+            Subscription::run(window_list)
+        } else {
+            Subscription::none()
+        };
         Subscription::batch([
+            windows,
             Subscription::run(toggle_requests),
             window::open_events().map(Message::SurfaceOpened),
             iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
@@ -746,6 +847,25 @@ fn background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T
         let _ = sender.send(work());
     });
     Task::future(async move { receiver.await.ok() }).and_then(Task::done)
+}
+
+/// The open windows, from the window manager (session mode only).
+fn window_list() -> impl iced::futures::Stream<Item = Message> {
+    use iced::futures::{SinkExt, StreamExt};
+
+    iced::stream::channel(8, async |mut output| {
+        let (sender, mut receiver) = iced::futures::channel::mpsc::unbounded();
+        std::thread::spawn(move || {
+            if let Err(problem) = windows::follow(|list| sender.unbounded_send(list).is_ok()) {
+                eprintln!("horizon-shell: open windows will not show in the taskbar: {problem}");
+            }
+        });
+        while let Some(list) = receiver.next().await {
+            if output.send(Message::WindowsChanged(list)).await.is_err() {
+                break;
+            }
+        }
+    })
 }
 
 /// Panel toggles requested by `horizon-shell --toggle`, e.g. from the

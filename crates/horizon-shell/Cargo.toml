@@ -12,3 +12,7 @@ chrono.workspace = true
 # which a shell this simple cannot justify on a 2 GB machine with a hard drive.
 iced.workspace = true
 iced_layershell = { version = "0.19", default-features = false }
+# The open windows, for the taskbar (see src/windows.rs).
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+rustix = { version = "1", features = ["event"] }

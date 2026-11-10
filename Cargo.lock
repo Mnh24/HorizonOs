@@ -1155,6 +1155,9 @@ dependencies = [
  "horizon-core",
  "iced",
  "iced_layershell",
+ "rustix 1.1.6",
+ "wayland-client",
+ "wayland-protocols-wlr",
 ]
 
 [[package]]

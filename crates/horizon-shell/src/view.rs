@@ -10,7 +10,7 @@ use iced::widget::{
     button, column, container, mouse_area, opaque, row, scrollable, slider, space as gap, stack, text,
     text_input, tooltip, Column, Row,
 };
-use iced::{window, Alignment, Element, Fill, Font, Padding};
+use iced::{border, window, Alignment, Element, Fill, Font, Padding};
 
 use crate::icons::{self, icon};
 use crate::style::{self, color};
@@ -113,12 +113,49 @@ fn taskbar(shell: &Shell) -> Element<'_, Message> {
         .push(hint(start.into(), "Start"))
         .push(search)
         .push(gap::horizontal().width(space::XS));
-    for app in shell.pinned_apps() {
-        let launch = button(container(app_tile(shell, app, 28.0)).center(40.0))
-            .padding(0)
-            .style(style::ghost(p, false, radius::CONTROL))
-            .on_press(Message::Launch(app.id.clone()));
-        left = left.push(hint(launch.into(), &app.name));
+    for entry in shell.taskbar_entries() {
+        let active = entry.windows.iter().any(|w| w.active);
+        let running = !entry.windows.is_empty();
+        let tile = match entry.app {
+            Some(app) => app_tile(shell, app, 26.0),
+            None => letter_tile(&entry.key, &entry.label, 26.0),
+        };
+        // The bar under the icon: wide and coloured for the active window,
+        // short and grey for an app that has windows in the background.
+        let bar_color = if active {
+            color(p.accent)
+        } else {
+            color(p.text_muted)
+        };
+        let bar = container(gap::horizontal())
+            .width(if active {
+                16
+            } else if running {
+                6
+            } else {
+                0
+            })
+            .height(3)
+            .style(move |_| container::Style {
+                background: Some(bar_color.into()),
+                border: border::rounded(2),
+                ..container::Style::default()
+            });
+        let content = column![tile, bar].spacing(3.0).align_x(Alignment::Center);
+        let launch = button(
+            container(content)
+                .center_x(40.0)
+                .center_y(40.0)
+                .padding(Padding::ZERO.top(5.0)),
+        )
+        .padding(0)
+        .style(style::ghost(p, active, radius::CONTROL))
+        .on_press(Message::TaskbarClick(entry.key.clone()));
+        let name = match entry.windows.as_slice() {
+            [only] if !only.title.is_empty() => only.title.clone(),
+            _ => entry.label.clone(),
+        };
+        left = left.push(hint(launch.into(), &name));
     }
 
     let ink = color(p.text);
@@ -210,6 +247,17 @@ fn notice(shell: &Shell) -> Element<'_, Message> {
     )
 }
 
+/// A coloured square with the first letter of `name`, for apps without an icon.
+fn letter_tile<'a>(key: &str, name: &str, size: f32) -> Element<'a, Message> {
+    let key = key.to_string();
+    let corner = size * 0.28;
+    let initial: String = name.chars().take(1).flat_map(char::to_uppercase).collect();
+    container(text(initial).size(size * 0.45).font(MEDIUM))
+        .center(size)
+        .style(move |_| style::app_tile(&key, corner))
+        .into()
+}
+
 /// An app's icon, or a coloured square with its initial when it has none.
 fn app_tile<'a>(shell: &Shell, app: &App, size: f32) -> Element<'a, Message> {
     match shell.app_icons.get(&app.id) {
@@ -218,15 +266,7 @@ fn app_tile<'a>(shell: &Shell, app: &App, size: f32) -> Element<'a, Message> {
             .width(size)
             .height(size)
             .into(),
-        None => {
-            let id = app.id.clone();
-            let corner = size * 0.28;
-            let initial: String = app.name.chars().take(1).flat_map(char::to_uppercase).collect();
-            container(text(initial).size(size * 0.45).font(MEDIUM))
-                .center(size)
-                .style(move |_| style::app_tile(&id, corner))
-                .into()
-        }
+        None => letter_tile(&app.id, &app.name, size),
     }
 }
 

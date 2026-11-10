@@ -126,7 +126,6 @@ network work.
 - No graphical login screen yet.
 - Bluetooth devices are paired in a separate window (*Bluetooth devices* in
   quick settings), not in the panel itself.
-- The taskbar does not show running windows yet; use `Alt+Tab`.
 - Sleep, lock and sign-out are not in the Start menu yet (Shut down and
   Restart are).
 - The installer uses the whole disk; it cannot install next to Windows.

@@ -29,7 +29,7 @@ machine or on a PC.
 | Works today | Not yet |
 | --- | --- |
 | Install image with a live desktop and an installer (BIOS and UEFI); the installed system starts straight to the desktop | Tested on real hardware |
-| Desktop: taskbar, wallpaper, Start menu (search, pinned, all apps, Restart, Shut down), quick settings | Running windows in the taskbar; graphical login screen |
+| Desktop: taskbar with open windows (click to switch, minimise and restore), wallpaper, Start menu (search, pinned, all apps, Restart, Shut down), quick settings, Welcome window | Graphical login screen; right-click menus |
 | Windows-style windows: title bar with minimise, maximise and close; `Win` key, `Alt+Tab`, `Win+Arrow` snapping | Pairing Bluetooth devices from quick settings (opens a separate app for now) |
 | Quick settings: Wi-Fi on/off and choosing a network with its password, Bluetooth on/off, volume and mute, screen brightness, battery level | |
 | Light and dark themes, switching automatically by time of day | Notifications, lock, sleep |

@@ -53,8 +53,8 @@ windows, `Win+D` shows the desktop, `Win+E` opens Files, `Win+L` locks,
 `Win+Arrow` snaps, `Alt+F4` closes.
 
 The shell implements the taskbar, Start menu (search, pinned, all apps) and
-quick settings. Still to come: running apps in the taskbar, the user and power
-buttons, notifications and window controls.
+quick settings. Still to come: the user button, notifications, right-click menus and
+thumbnails of windows on hover.
 
 ## Glass style (planned)
 
