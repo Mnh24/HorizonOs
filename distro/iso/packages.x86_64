@@ -49,7 +49,11 @@ rtkit
 # Graphics and the desktop session
 mesa
 xorg-xwayland
+# The desktop's compositor is horizon-comp (built from this repository);
+# labwc is the fallback for computers where it cannot start.
 labwc
+libinput
+seatd
 xdg-utils
 hicolor-icon-theme
 adwaita-icon-theme

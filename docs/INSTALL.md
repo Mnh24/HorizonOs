@@ -30,7 +30,7 @@ A new image is built automatically whenever the system changes.
 **Or build it yourself** on Arch Linux:
 
 ```sh
-sudo pacman -S archiso rust gcc pkgconf libxkbcommon git
+sudo pacman -S archiso rust gcc pkgconf libxkbcommon libinput seatd mesa wayland git
 git clone https://github.com/mnh24/horizonos
 cd horizonos
 sudo distro/build-iso.sh        # the image is written to out/

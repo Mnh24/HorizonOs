@@ -15,6 +15,7 @@ pub struct Config {
     pub appearance: Appearance,
     pub taskbar: Taskbar,
     pub welcome: Welcome,
+    pub desktop: Desktop,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -58,6 +59,15 @@ impl Default for Taskbar {
             pinned: ["thunar", "firefox", "foot"].map(String::from).to_vec(),
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Desktop {
+    /// Use the classic window manager (labwc) instead of horizon-comp: no
+    /// frosted blur, but older X11 apps such as Steam work. Takes effect
+    /// the next time the desktop starts.
+    pub classic: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -142,6 +152,7 @@ mod tests {
         assert_eq!(config.taskbar, Taskbar::default());
         assert!(config.welcome.show_at_startup);
         assert!(config.appearance.glass);
+        assert!(!config.desktop.classic);
     }
 
     #[test]

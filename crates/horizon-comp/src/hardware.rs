@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
-use smithay::backend::allocator::Fourcc;
+use smithay::backend::allocator::{Fourcc, Modifier};
 use smithay::backend::drm::compositor::FrameFlags;
 use smithay::backend::drm::exporter::gbm::GbmFramebufferExporter;
 use smithay::backend::drm::output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements};
@@ -193,9 +193,12 @@ impl Hardware {
             if wants_screenshot && saved.is_none() {
                 saved = Some(screenshot(&mut self.renderer, &screen.output, &elements));
             }
+            // Everything goes into the main layer of the screen: the frame is one
+            // composite with blur, and hardware layers (the cursor layer, say)
+            // only add risk, especially with software rendering.
             match screen
                 .screen
-                .render_frame(&mut self.renderer, &elements, CLEAR, FrameFlags::DEFAULT)
+                .render_frame(&mut self.renderer, &elements, CLEAR, FrameFlags::empty())
             {
                 Ok(result) if !result.is_empty => match screen.screen.queue_frame(()) {
                     Ok(()) => {
@@ -303,10 +306,14 @@ pub fn run(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> {
     let mut frames = Frames::new(&mut renderer);
     frames.draw_cursor = true;
     let blur = frames.blur_enabled();
+    // Without a real GPU, screen buffers must use the plain linear memory
+    // layout: simple display adapters (and most virtual machines) cannot
+    // show tiled ones, and show garbage instead.
     let render_formats = renderer
         .egl_context()
         .dmabuf_render_formats()
         .iter()
+        .filter(|format| !software && render_node.is_some() || format.modifier == Modifier::Linear)
         .copied()
         .collect::<Vec<_>>();
     let manager = DrmOutputManager::new(

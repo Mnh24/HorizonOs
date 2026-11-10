@@ -1,8 +1,11 @@
 name: Install image
 
-# Builds the HorizonOS .iso whenever the system changes and attaches it to the
-# workflow run, so it can be downloaded from the run's page
-# (Actions tab > Install image > newest run > Artifacts).
+# Builds the HorizonOS .iso.
+#
+# - On every change to the system it is attached to the workflow run
+#   (Actions tab > Install image > newest run > Artifacts).
+# - When a version tag such as v0.1.0 is pushed, release.yml builds it the
+#   same way and publishes it as a GitHub release.
 on:
   workflow_dispatch:
   push:
@@ -20,15 +23,32 @@ jobs:
       image: archlinux:latest
       # Building an image mounts filesystems, which needs a privileged container.
       options: --privileged
+    env:
+      # xz keeps the image under GitHub's 2 GiB limit for release files.
+      HORIZON_ISO_COMPRESSION: xz
     steps:
       - name: Install build tools
-        run: pacman -Syu --noconfirm archiso rust gcc pkgconf libxkbcommon git
+        run: pacman -Syu --noconfirm archiso rust gcc pkgconf libxkbcommon git libinput seatd mesa wayland systemd-libs
       - uses: actions/checkout@v4
       - name: Build the image
         run: distro/build-iso.sh "$PWD/out"
+      - name: Check the size and write the checksum
+        run: |
+          cd out
+          iso=$(ls *.iso)
+          size=$(stat -c %s "$iso")
+          echo "$iso: $size bytes"
+          if [ "$size" -ge 2147483648 ]; then
+            echo "The image is larger than GitHub allows for a release file (2 GiB)." >&2
+            exit 1
+          fi
+          sha256sum "$iso" > SHA256SUMS
+          cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: horizonos-iso
-          path: out/*.iso
+          path: |
+            out/*.iso
+            out/SHA256SUMS
           compression-level: 0
           if-no-files-found: error

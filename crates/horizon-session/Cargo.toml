@@ -4,3 +4,5 @@ description = "Starts a HorizonOS session: the compositor, then the shell."
 version.workspace = true
 edition.workspace = true
 
+[dependencies]
+horizon-core.workspace = true

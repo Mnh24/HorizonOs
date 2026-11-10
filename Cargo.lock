@@ -1314,6 +1314,9 @@ dependencies = [
 [[package]]
 name = "horizon-session"
 version = "0.1.0"
+dependencies = [
+ "horizon-core",
+]
 
 [[package]]
 name = "horizon-shell"

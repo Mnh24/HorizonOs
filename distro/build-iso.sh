@@ -2,7 +2,7 @@
 # Builds the HorizonOS live and install image (an .iso file).
 #
 # Run as root on Arch Linux (or in an Arch container) with these packages:
-#   archiso rust gcc pkgconf libxkbcommon
+#   archiso rust gcc pkgconf libxkbcommon libinput seatd mesa wayland
 #
 #   sudo distro/build-iso.sh [output directory]
 #
@@ -20,7 +20,13 @@ releng=/usr/share/archiso/configs/releng
 [ -d "$releng" ] || { echo "archiso is not installed." >&2; exit 1; }
 
 echo "==> Building the HorizonOS programs"
-(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome)
+(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome -p horizon-comp)
+
+case "${HORIZON_ISO_COMPRESSION:-zstd}" in
+    xz) squashfs_options="'-comp' 'xz' '-Xbcj' 'x86' '-b' '1M' '-Xdict-size' '1M'" ;;
+    zstd) squashfs_options="'-comp' 'zstd' '-Xcompression-level' '15' '-b' '1M'" ;;
+    *) echo "HORIZON_ISO_COMPRESSION must be zstd or xz" >&2; exit 1 ;;
+esac
 
 echo "==> Preparing the image profile"
 profile=$work/profile
@@ -57,18 +63,20 @@ cp -r "$repo/distro/iso/airootfs/." "$root/"
 install -Dm755 "$repo/target/release/horizon-shell" "$root/usr/bin/horizon-shell"
 install -Dm755 "$repo/target/release/horizon-session" "$root/usr/bin/horizon-session"
 install -Dm755 "$repo/target/release/horizon-welcome" "$root/usr/bin/horizon-welcome"
+install -Dm755 "$repo/target/release/horizon-comp" "$root/usr/bin/horizon-comp"
 install -Dm644 "$repo/distro/labwc/rc.xml" "$root/usr/share/horizon/labwc/rc.xml"
 install -Dm644 "$repo/distro/iso/horizon-session.desktop" "$root/usr/share/wayland-sessions/horizon.desktop"
 echo horizon-live >"$root/etc/hostname"
 
 # Name, compression and file modes. zstd unpacks much faster than xz, which
-# matters on slow processors, for a slightly larger image.
+# matters on slow processors, for a slightly larger image. Releases use xz
+# (HORIZON_ISO_COMPRESSION=xz) to stay under GitHub's 2 GiB file limit.
 sed -i \
     -e 's/^iso_name=.*/iso_name="horizonos"/' \
     -e 's/^iso_label=.*/iso_label="HORIZON_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"/' \
     -e 's/^iso_publisher=.*/iso_publisher="HorizonOS"/' \
     -e 's/^iso_application=.*/iso_application="HorizonOS live and install image"/' \
-    -e "s/^airootfs_image_tool_options=.*/airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '15' '-b' '1M')/" \
+    -e "s/^airootfs_image_tool_options=.*/airootfs_image_tool_options=($squashfs_options)/" \
     -e '/^file_permissions=(/,/^)/d' \
     "$profile/profiledef.sh"
 cat >>"$profile/profiledef.sh" <<'PERMISSIONS'
@@ -81,6 +89,7 @@ file_permissions=(
   ["/usr/bin/horizon-shell"]="0:0:755"
   ["/usr/bin/horizon-session"]="0:0:755"
   ["/usr/bin/horizon-welcome"]="0:0:755"
+  ["/usr/bin/horizon-comp"]="0:0:755"
   ["/usr/local/bin/horizon-install-gaming"]="0:0:755"
   ["/usr/local/bin/horizon-install"]="0:0:755"
   ["/usr/local/bin/horizon-install-window"]="0:0:755"

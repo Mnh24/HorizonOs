@@ -53,4 +53,6 @@ echo "==> Installing: ${packages[*]}"
 pacman -Sy --needed --noconfirm "${packages[@]}"
 
 echo
-echo "Done. Open the Start menu and choose Steam."
+echo "Done. Steam needs the classic desktop: open Welcome from the Start"
+echo "menu, tick \"Use the classic desktop from the next start\", and restart."
+echo "Then open the Start menu and choose Steam."

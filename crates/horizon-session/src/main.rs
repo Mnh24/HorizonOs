@@ -15,6 +15,15 @@ use std::time::{Duration, Instant};
 /// The compositors to try, in order, separated by `;`: our own (frosted
 /// glass), then labwc if ours cannot start on this computer.
 const DEFAULT_COMPOSITORS: &str = "horizon-comp; labwc -C /usr/share/horizon/labwc";
+/// The classic desktop, chosen in the Welcome window.
+const CLASSIC_COMPOSITOR: &str = "labwc -C /usr/share/horizon/labwc";
+
+/// Whether the user chose the classic desktop (see `Desktop` in the config).
+fn classic_desktop() -> bool {
+    horizon_core::config::Config::default_path()
+        .and_then(|path| horizon_core::config::Config::load(&path).ok())
+        .is_some_and(|config| config.desktop.classic)
+}
 const DEFAULT_SHELL: &str = "horizon-shell --session";
 /// Started once, after the shell. It exits at once if the user turned it off.
 const DEFAULT_WELCOME: &str = "horizon-welcome --startup";
@@ -131,7 +140,13 @@ fn run() -> Result<ExitCode, String> {
 /// The compositors to try, from `HORIZON_COMPOSITOR` (one or more commands
 /// separated by `;`) or the defaults.
 fn compositors_from_env() -> Result<Vec<Vec<String>>, String> {
-    let line = env::var("HORIZON_COMPOSITOR").unwrap_or_else(|_| DEFAULT_COMPOSITORS.to_string());
+    let line = env::var("HORIZON_COMPOSITOR").unwrap_or_else(|_| {
+        if classic_desktop() {
+            CLASSIC_COMPOSITOR.to_string()
+        } else {
+            DEFAULT_COMPOSITORS.to_string()
+        }
+    });
     let commands = split_alternatives(&line);
     if commands.is_empty() {
         return Err("HORIZON_COMPOSITOR is set but empty".into());

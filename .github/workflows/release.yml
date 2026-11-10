@@ -1,0 +1,56 @@
+name: Release
+
+# Publishes a release: pushing a version tag such as v0.1.0 builds the
+# HorizonOS .iso and attaches it, with its SHA256 checksum, to a GitHub
+# release whose description is distro/RELEASE_NOTES.md.
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      # Needed to publish releases.
+      contents: write
+    container:
+      image: archlinux:latest
+      # Building an image mounts filesystems, which needs a privileged container.
+      options: --privileged
+    env:
+      # xz keeps the image under GitHub's 2 GiB limit for release files.
+      HORIZON_ISO_COMPRESSION: xz
+    steps:
+      - name: Install build tools
+        run: pacman -Syu --noconfirm archiso rust gcc pkgconf libxkbcommon git libinput seatd mesa wayland systemd-libs
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: distro/build-iso.sh "$PWD/out"
+      - name: Check the size and write the checksum
+        run: |
+          cd out
+          iso=$(ls *.iso)
+          size=$(stat -c %s "$iso")
+          echo "$iso: $size bytes"
+          if [ "$size" -ge 2147483648 ]; then
+            echo "The image is larger than GitHub allows for a release file (2 GiB)." >&2
+            exit 1
+          fi
+          sha256sum "$iso" > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horizonos-iso
+          path: |
+            out/*.iso
+            out/SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/*.iso
+            out/SHA256SUMS
+          body_path: distro/RELEASE_NOTES.md
+          fail_on_unmatched_files: true

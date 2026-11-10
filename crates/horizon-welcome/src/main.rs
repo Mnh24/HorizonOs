@@ -151,6 +151,7 @@ enum Message {
     Run(&'static [&'static str]),
     Open(&'static str),
     ShowAtStartup(bool),
+    Classic(bool),
     Close,
 }
 
@@ -158,6 +159,8 @@ struct Welcome {
     show_at_startup: bool,
     /// See-through glass, from the appearance settings.
     glass: bool,
+    /// The classic desktop (labwc) is chosen for the next start.
+    classic: bool,
     /// True when running from the install image, so "Install" is offered.
     live: bool,
     scheme: Scheme,
@@ -173,6 +176,7 @@ impl Welcome {
         Self {
             show_at_startup: config.welcome.show_at_startup,
             glass: config.appearance.glass,
+            classic: config.desktop.classic,
             live: Path::new("/run/archiso").exists(),
             scheme,
             theme: iced_theme(scheme),
@@ -187,6 +191,10 @@ impl Welcome {
             Message::ShowAtStartup(show) => {
                 self.show_at_startup = show;
                 self.problem = save_show_at_startup(show).err();
+            }
+            Message::Classic(classic) => {
+                self.classic = classic;
+                self.problem = save(|config| config.desktop.classic = classic).err();
             }
             Message::Close => return iced::exit(),
         }
@@ -300,6 +308,21 @@ impl Welcome {
         .size(type_size::CAPTION + 1.0)
         .color(muted);
 
+        let classic = column![
+            checkbox(self.classic)
+                .label("Use the classic desktop from the next start")
+                .size(18)
+                .text_size(type_size::BODY)
+                .on_toggle(Message::Classic),
+            text(
+                "For older apps that need X11, such as Steam. The classic desktop has \
+                 see-through glass but no frosted blur.",
+            )
+            .size(type_size::CAPTION + 1.0)
+            .color(muted),
+        ]
+        .spacing(space::XS);
+
         let body = column![
             header,
             section("Get started", p),
@@ -307,6 +330,8 @@ impl Welcome {
             section("Office apps you can add", p),
             office,
             office_note,
+            section("Desktop", p),
+            classic,
         ]
         .spacing(space::LG)
         .padding(space::XL);
@@ -381,9 +406,15 @@ fn spawn(command: &[&str]) -> Result<(), String> {
 /// Saves the choice. The file is read again first so that settings the
 /// shell saved in the meantime are kept.
 fn save_show_at_startup(show: bool) -> Result<(), String> {
+    save(|config| config.welcome.show_at_startup = show)
+}
+
+/// Changes one setting. The file is read again first so that settings the
+/// shell saved in the meantime are kept.
+fn save(change: impl FnOnce(&mut Config)) -> Result<(), String> {
     let path = Config::default_path().ok_or("no home folder to save settings in")?;
     let mut config = Config::load(&path).unwrap_or_default();
-    config.welcome.show_at_startup = show;
+    change(&mut config);
     config
         .save(&path)
         .map_err(|problem| format!("Not saved: {problem}"))
