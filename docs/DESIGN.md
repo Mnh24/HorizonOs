@@ -2,42 +2,59 @@
 
 ## Principles
 
-1. **Calm.** The desktop is mostly your wallpaper and your windows. System UI
-   is small, quiet and out of the way until asked for.
-2. **Search first.** One key opens one field that finds apps (later: files,
-   settings and actions). Nobody should have to remember where things are.
-3. **One obvious place.** Status and quick controls are top right, apps are at
-   the bottom, time is top centre. Nothing is duplicated.
-4. **Honest.** A control shows the real state of the system or it is not shown.
-5. **Fast everywhere.** The UI must stay smooth on integrated graphics and in
-   software rendering, so effects are used sparingly.
+1. **Familiar.** It works the way Windows users expect: taskbar at the
+   bottom, Start at the bottom left, clock and status at the bottom right,
+   window buttons at the top right, the same keyboard shortcuts. Someone who
+   has only ever used Windows should need no instructions.
+2. **Fast, also on hard drives.** The UI appears at once and never waits for
+   the disk. Effects that cost speed on old hardware are left out.
+3. **Calm.** System UI is small and quiet. The desktop is mostly your
+   wallpaper and your windows.
+4. **Search first.** Press the Start key and type: apps now, files and
+   settings later.
+5. **Honest.** A control shows the real state of the system or it is not shown.
+
+HorizonOS follows the Windows *layout and behaviour*. It keeps its own look
+(colours, icons, wallpaper, names) and does not copy Windows artwork or
+branding.
 
 ## Layout
 
-A mix of the two familiar desktop layouts, keeping what works in each:
-
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ ⌕ Search              Tue 10 Nov  10:41                 ᯤ 🔈 │  top bar, 36px
 │                                                              │
-│                  ┌────────────────────────┐                  │
-│                  │ ⌕ Search apps          │                  │  launcher: centred,
-│                  │ ────────────────────── │                  │  opened with Super
-│                  │  results…              │                  │
-│                  └────────────────────────┘                  │
+│                        (your windows)                        │
 │                                                              │
-│                      ╭──────────────╮                        │
-│                      │ ▣ ▣ ▣ ▣ │ ⊞ │                        │  floating dock
-│                      ╰──────────────╯                        │
+│ ┌────────────────────┐                                       │
+│ │ ⌕ Search apps      │                                       │
+│ │ Pinned             │                                       │
+│ │  ▣  ▣  ▣  ▣  ▣     │   Start menu: opens above             │
+│ │ All apps           │   the Start button                    │
+│ │  ▣ Calculator      │                                       │
+│ │  ▣ Files           │                                       │
+│ │ (user)        ⏻    │                                       │
+│ └────────────────────┘                                       │
+├──────────────────────────────────────────────────────────────┤
+│ ◒  [⌕ Search    ]  ▣ ▣ ▣ ▣                  ᯤ 🔈 🔋   10:41  │  taskbar, 48px
+│                                                   10 Nov 2026│
 └──────────────────────────────────────────────────────────────┘
 ```
 
-| Surface | Role |
-| --- | --- |
-| Top bar | Search on the left, date and time in the centre, status on the right. The status group opens quick settings. |
-| Dock | Pinned and (later) running apps, plus a button for all apps. Floats, centred, so it never feels like a wall. |
-| Launcher | Centred search field with results beneath. Keyboard first: type, arrows, Enter. |
-| Quick settings | A small panel under the status icons: large toggle tiles, then sliders. |
+| Surface | Role | Windows equivalent |
+| --- | --- | --- |
+| Taskbar | Start button, search box, pinned and running apps on the left; status icons and clock on the right. Always visible at the bottom. | Taskbar |
+| Start menu | Search field, pinned apps, list of all apps, user and power buttons. Opens with the Start button or the `Win` key. | Start menu |
+| Quick settings | Wi-Fi, Bluetooth, Do not disturb, theme, volume, brightness. Opens from the status icons. | Quick settings / Action Center |
+| Notifications | Appear at the bottom right, above the clock; history opens from the clock. | Notification Center |
+| Windows | Title bar with minimise, maximise and close at the top right; drag to an edge to snap. | Same |
+
+**Keyboard shortcuts** match Windows: `Win` opens Start, `Alt+Tab` switches
+windows, `Win+D` shows the desktop, `Win+E` opens Files, `Win+L` locks,
+`Win+Arrow` snaps, `Alt+F4` closes.
+
+> The M0 preview in this repository still shows the first layout (top bar and
+> floating dock). Rebuilding it as the taskbar and Start menu above is the
+> first item of milestone M1.
 
 ## Colour
 
@@ -47,7 +64,7 @@ Two schemes with the same roles. The source of truth is
 | Role | Light | Dark | Used for |
 | --- | --- | --- | --- |
 | background | `#F4F5F8` | `#0F1116` | Behind everything |
-| surface | `#FFFFFF` | `#1A1D25` | Panels, bar, dock |
+| surface | `#FFFFFF` | `#1A1D25` | Panels, taskbar |
 | surface alt | `#ECEEF3` | `#262A36` | Tiles and controls on a surface |
 | border | `#DCDFE7` | `#303544` | Hairlines and panel outlines |
 | text | `#14171F` | `#ECEEF3` | Primary text and icons |
@@ -67,14 +84,13 @@ default (configurable); following local sunrise and sunset is on the roadmap.
 | Token | Values |
 | --- | --- |
 | Spacing | 4, 8, 12, 16, 24 px. No other gaps. |
-| Corner radius | 10 controls, 18 panels, full pills for bar buttons |
+| Corner radius | 10 controls, 18 panels, full pill for the search box |
 | Type | Inter. 12 caption, 14 body, 18 title, 28 display. Regular and Medium weights only. |
 | Icons | Line icons on a 24px grid with a 2px stroke, tinted with the text colour |
 
 ## Depth
 
-Floating panels are separated by a 1px border, and the launcher additionally
-dims the desktop behind it. Blurred drop shadows are deliberately not used for
+Floating panels are separated by a 1px border. Blurred drop shadows are deliberately not used for
 now: iced's software renderer repaints them incorrectly on partial redraws,
 and they are costly on low-end hardware. They can return once the compositor
 draws shadows itself.
@@ -82,5 +98,5 @@ draws shadows itself.
 ## Not designed yet
 
 Window title bars and controls, notifications, the lock and login screens,
-workspaces overview, and the Settings app. Each gets a section here before it
+the Files app, right-click menus, and the Settings app. Each gets a section here before it
 is built.

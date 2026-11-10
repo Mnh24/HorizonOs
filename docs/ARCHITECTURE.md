@@ -8,7 +8,7 @@ standard Linux plumbing, and builds its own desktop on top in Rust.
 | Layer | Component | Written by us? |
 | --- | --- | --- |
 | Apps | Files, Settings, Terminal, Software | Yes, in Rust (later milestones) |
-| Shell | `horizon-shell`: bar, dock, launcher, quick settings, notifications | Yes, in Rust |
+| Shell | `horizon-shell`: taskbar, Start menu, quick settings, notifications | Yes, in Rust |
 | Session | `horizon-session`: starts and supervises the desktop | Yes, in Rust |
 | Compositor | Draws windows and handles input (Wayland) | First an existing Rust compositor, later our own `horizon-comp` |
 | System services | NetworkManager, BlueZ, PipeWire, UPower, systemd, greetd | No, standard Linux components |
@@ -46,8 +46,8 @@ development fast: it runs on any Linux desktop with no special setup.
 
 In a real session each surface becomes its own Wayland
 [layer-shell](https://wayland.app/protocols/wlr-layer-shell-unstable-v1)
-surface: the bar anchored to the top, the dock to the bottom, the launcher and
-quick settings as overlays. The views are already split per surface so this
+surface: the taskbar anchored to the bottom, the Start menu and quick settings
+as overlays above it. The views are already split per surface so this
 change touches the windowing code, not the UI.
 
 ## Talking to the system
@@ -67,12 +67,36 @@ module with the same shape (current state + a stream of changes + actions):
 None of this is connected yet. The quick-settings switches are visual only and
 the panel says so.
 
+## Fast on hard drives
+
+HorizonOS must feel quick on machines that boot from a spinning hard drive.
+Rust gives us fast code and low memory use, but on an HDD the limit is the
+disk: each separate small file costs a seek of roughly 10 ms, so a thousand
+small reads at login is ten seconds of waiting however fast the code is. The
+architecture is therefore built around touching the disk as little as possible.
+
+| Rule | How |
+| --- | --- |
+| The first frame never waits for the disk | The shell draws from a small cache, then checks for changes on a background thread |
+| Scan once, cache in one file | The app list, icon locations and similar lookups are saved to a single file under `~/.cache/horizon/` and reused until their folders change |
+| Little to load | One shell process, statically linked Rust binaries, link-time optimisation, stripped symbols |
+| The UI thread does no disk I/O | File work happens on background threads and reports back with messages |
+| Stay out of swap | Low memory use; compressed RAM swap (zram) before disk swap |
+| Quiet when the user is busy | Indexing, thumbnails and updates run at idle I/O priority |
+| Tuned system image | HDD detected at install; hard-drive I/O scheduler and mount options; only needed services at boot; login files preloaded in disk order |
+
+Speed is measured, not assumed: a reference machine with a 5400 rpm drive, and
+CI checks on binary size and on how many files the shell opens at start. The
+task list is under "Performance on hard drives" in [ROADMAP.md](ROADMAP.md).
+
 ## Decisions
 
 | Decision | Choice | Why | Status |
 | --- | --- | --- | --- |
 | Kernel | Linux | Hardware and app support | Decided by the project owner |
 | Language | Rust | Memory safety and speed for a long-running desktop | Decided by the project owner |
+| Desktop layout | Windows-style: taskbar, Start menu, system tray | Familiar to most PC users, nothing to relearn | Decided by the project owner |
+| Performance target | Fast on hard drives, not only SSDs | Many PCs and laptops still use them | Decided by the project owner |
 | Display protocol | Wayland only | Modern, secure, what all current toolkits target; X11 apps run through Xwayland | Proposed |
 | UI toolkit | iced | Pure Rust, GPU-accelerated with a software fallback, used in production by the COSMIC desktop | Proposed, in use in the skeleton |
 | Interim compositor | `cosmic-comp` | Written in Rust, supports floating windows and layer-shell | Proposed; must be verified in M1 before relying on it |
