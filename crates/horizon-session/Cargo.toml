@@ -1,0 +1,6 @@
+[package]
+name = "horizon-session"
+description = "Starts a HorizonOS session: the compositor, then the shell."
+version.workspace = true
+edition.workspace = true
+

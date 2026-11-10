@@ -1,0 +1,10 @@
+[package]
+name = "horizon-shell"
+description = "The HorizonOS desktop shell: top bar, dock, launcher and quick settings."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+horizon-core.workspace = true
+chrono.workspace = true
+iced = { version = "0.14", features = ["image", "svg", "tokio"] }

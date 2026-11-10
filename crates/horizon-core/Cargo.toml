@@ -1,0 +1,10 @@
+[package]
+name = "horizon-core"
+description = "Shared building blocks for HorizonOS: design tokens, configuration and the app catalog."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+chrono.workspace = true
+serde.workspace = true
+toml.workspace = true

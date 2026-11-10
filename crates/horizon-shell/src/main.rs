@@ -1,0 +1,453 @@
+//! The HorizonOS desktop shell.
+//!
+//! For now the whole desktop is drawn in one ordinary window ("preview
+//! mode"), so the shell can be developed on any Linux desktop. In a real
+//! session each piece (bar, dock, launcher, quick settings) becomes its own
+//! layer-shell surface; the views in `view.rs` are split along those lines.
+
+mod icons;
+mod style;
+mod view;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use chrono::{DateTime, Local};
+use horizon_core::apps::{self, App};
+use horizon_core::config::Config;
+use horizon_core::theme::{self, Mode, Palette, Scheme};
+use iced::keyboard::{self, key::Named, Key};
+use iced::widget::{image, operation, svg};
+use iced::{Font, Subscription, Task, Theme};
+
+const SEARCH_ID: &str = "launcher-search";
+
+const USAGE: &str = "\
+horizon-shell: the HorizonOS desktop shell (preview mode)
+
+Usage: horizon-shell [OPTIONS]
+
+Options:
+  --mode <auto|light|dark>   Use this theme for this run, without saving it
+  --open <launcher|quick>    Start with a panel already open
+  -h, --help                 Show this help
+";
+
+fn main() -> iced::Result {
+    let options = match Options::parse(std::env::args().skip(1)) {
+        Ok(Some(options)) => options,
+        Ok(None) => {
+            print!("{USAGE}");
+            return Ok(());
+        }
+        Err(problem) => {
+            eprintln!("horizon-shell: {problem}\n\n{USAGE}");
+            std::process::exit(2);
+        }
+    };
+
+    iced::application(move || Shell::new(options.clone()), Shell::update, view::desktop)
+        .title("HorizonOS")
+        .theme(|shell: &Shell| shell.theme.clone())
+        .subscription(Shell::subscription)
+        .default_font(Font::with_name("Inter"))
+        .window_size((1280.0, 800.0))
+        .antialiasing(true)
+        .run()
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Options {
+    mode: Option<Mode>,
+    open: Panel,
+}
+
+impl Options {
+    /// `Ok(None)` means the user asked for help.
+    fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Self>, String> {
+        let mut options = Self::default();
+        while let Some(arg) = args.next() {
+            let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
+            match arg.as_str() {
+                "-h" | "--help" => return Ok(None),
+                "--mode" => {
+                    options.mode = Some(match value("--mode")?.as_str() {
+                        "auto" => Mode::Auto,
+                        "light" => Mode::Light,
+                        "dark" => Mode::Dark,
+                        other => return Err(format!("unknown mode '{other}'")),
+                    })
+                }
+                "--open" => {
+                    options.open = match value("--open")?.as_str() {
+                        "launcher" => Panel::Launcher,
+                        "quick" => Panel::Quick,
+                        other => return Err(format!("unknown panel '{other}'")),
+                    }
+                }
+                other => return Err(format!("unknown option '{other}'")),
+            }
+        }
+        Ok(Some(options))
+    }
+}
+
+/// The panel currently floating above the desktop, if any.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Panel {
+    #[default]
+    None,
+    Launcher,
+    Quick,
+}
+
+/// Quick-settings switches that are not connected to system services yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Switch {
+    Wifi,
+    Bluetooth,
+    DoNotDisturb,
+}
+
+/// An app's own icon, loaded from the icon directories.
+enum AppIcon {
+    Vector(svg::Handle),
+    Raster(image::Handle),
+}
+
+#[derive(Debug, Clone)]
+enum Message {
+    Tick,
+    Toggle(Panel),
+    ClosePanel,
+    Query(String),
+    MoveSelection(isize),
+    LaunchSelected,
+    Launch(String),
+    CycleMode,
+    Flip(Switch),
+    Volume(f32),
+    Brightness(f32),
+    DismissNotice,
+}
+
+struct Shell {
+    config: Config,
+    /// Where `config` is saved. `None` when the mode came from `--mode`, so a
+    /// one-off run never overwrites the user's choice.
+    config_path: Option<PathBuf>,
+    apps: Vec<App>,
+    /// True when no installed apps were found and `apps` is the sample set.
+    sample_apps: bool,
+    /// Icon images by app id, for the apps that ship one.
+    app_icons: HashMap<String, AppIcon>,
+    now: DateTime<Local>,
+    scheme: Scheme,
+    theme: Theme,
+    panel: Panel,
+    query: String,
+    selected: usize,
+    wifi: bool,
+    bluetooth: bool,
+    do_not_disturb: bool,
+    volume: f32,
+    brightness: f32,
+    /// A short message for the user, such as a launch failure.
+    notice: Option<String>,
+}
+
+impl Shell {
+    fn new(options: Options) -> (Self, Task<Message>) {
+        let mut notice = None;
+        let mut config_path = Config::default_path();
+        let mut config = match config_path.as_deref().map(Config::load) {
+            Some(Ok(config)) => config,
+            Some(Err(problem)) => {
+                // Keep the broken file untouched so the user can repair it.
+                notice = Some(format!("Using default settings: {problem}"));
+                config_path = None;
+                Config::default()
+            }
+            None => Config::default(),
+        };
+        if let Some(mode) = options.mode {
+            config.appearance.mode = mode;
+            config_path = None;
+        }
+
+        let mut apps = apps::discover(&apps::application_dirs());
+        let sample_apps = apps.is_empty();
+        if sample_apps {
+            apps = sample_apps_catalog();
+        }
+
+        let data_dirs = apps::data_dirs();
+        let app_icons = apps
+            .iter()
+            .filter_map(|app| {
+                let path = apps::find_icon(&app.icon, &data_dirs)?;
+                let is_svg = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+                let icon = if is_svg {
+                    AppIcon::Vector(svg::Handle::from_path(path))
+                } else {
+                    AppIcon::Raster(image::Handle::from_path(path))
+                };
+                Some((app.id.clone(), icon))
+            })
+            .collect();
+
+        let now = Local::now();
+        let scheme = theme::resolve(config.appearance.mode, &config.appearance.schedule, now.time());
+        let shell = Self {
+            config,
+            config_path,
+            apps,
+            sample_apps,
+            app_icons,
+            now,
+            scheme,
+            theme: iced_theme(scheme),
+            panel: options.open,
+            query: String::new(),
+            selected: 0,
+            wifi: true,
+            bluetooth: false,
+            do_not_disturb: false,
+            volume: 60.0,
+            brightness: 80.0,
+            notice,
+        };
+        let task = shell.focus_search();
+        (shell, task)
+    }
+
+    fn palette(&self) -> Palette {
+        self.scheme.palette()
+    }
+
+    fn results(&self) -> Vec<&App> {
+        apps::search(&self.apps, &self.query)
+    }
+
+    /// The apps shown in the dock: the pinned ones that are installed, or the
+    /// first few apps when none of them are.
+    fn dock_apps(&self) -> Vec<&App> {
+        let pinned: Vec<&App> = self
+            .config
+            .dock
+            .pinned
+            .iter()
+            .filter_map(|id| self.apps.iter().find(|app| &app.id == id))
+            .collect();
+        if pinned.is_empty() {
+            self.apps.iter().take(4).collect()
+        } else {
+            pinned
+        }
+    }
+
+    fn focus_search(&self) -> Task<Message> {
+        if self.panel == Panel::Launcher {
+            operation::focus(SEARCH_ID)
+        } else {
+            Task::none()
+        }
+    }
+
+    fn refresh_scheme(&mut self) {
+        let appearance = &self.config.appearance;
+        let scheme = theme::resolve(appearance.mode, &appearance.schedule, self.now.time());
+        if scheme != self.scheme {
+            self.scheme = scheme;
+            self.theme = iced_theme(scheme);
+        }
+    }
+
+    fn open(&mut self, panel: Panel) -> Task<Message> {
+        self.panel = panel;
+        self.query.clear();
+        self.selected = 0;
+        self.focus_search()
+    }
+
+    fn launch(&mut self, id: &str) {
+        let Some(app) = self.apps.iter().find(|app| app.id == id) else {
+            return;
+        };
+        self.notice = match app.launch() {
+            Ok(()) => None,
+            Err(_) if self.sample_apps => Some(format!(
+                "{} is a sample entry: no installed apps were found on this system.",
+                app.name
+            )),
+            Err(problem) => Some(format!("Could not start {}: {problem}", app.name)),
+        };
+        self.panel = Panel::None;
+    }
+
+    fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Tick => {
+                self.now = Local::now();
+                self.refresh_scheme();
+            }
+            Message::Toggle(panel) => {
+                let next = if self.panel == panel { Panel::None } else { panel };
+                return self.open(next);
+            }
+            Message::ClosePanel => self.panel = Panel::None,
+            Message::Query(query) => {
+                self.query = query;
+                self.selected = 0;
+            }
+            Message::MoveSelection(step) => {
+                let count = self.results().len();
+                if self.panel == Panel::Launcher && count > 0 {
+                    self.selected = (self.selected as isize + step).rem_euclid(count as isize) as usize;
+                }
+            }
+            Message::LaunchSelected => {
+                if let Some(id) = self.results().get(self.selected).map(|app| app.id.clone()) {
+                    self.launch(&id);
+                }
+            }
+            Message::Launch(id) => self.launch(&id),
+            Message::CycleMode => {
+                self.config.appearance.mode = self.config.appearance.mode.next();
+                self.refresh_scheme();
+                if let Some(path) = &self.config_path {
+                    if let Err(problem) = self.config.save(path) {
+                        self.notice = Some(format!("Theme not saved: {problem}"));
+                    }
+                }
+            }
+            Message::Flip(switch) => {
+                let value = match switch {
+                    Switch::Wifi => &mut self.wifi,
+                    Switch::Bluetooth => &mut self.bluetooth,
+                    Switch::DoNotDisturb => &mut self.do_not_disturb,
+                };
+                *value = !*value;
+            }
+            Message::Volume(volume) => self.volume = volume,
+            Message::Brightness(brightness) => self.brightness = brightness,
+            Message::DismissNotice => self.notice = None,
+        }
+        Task::none()
+    }
+
+    fn subscription(&self) -> Subscription<Message> {
+        Subscription::batch([
+            iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
+            // Not `keyboard::listen`: that skips keys a focused widget has
+            // used, and the search field uses Escape to drop its focus.
+            iced::event::listen_with(|event, _status, _window| match event {
+                iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+                    shortcut(&key, modifiers)
+                }
+                _ => None,
+            }),
+        ])
+    }
+}
+
+/// Global keys. Ctrl+Space also opens the launcher because, in preview mode,
+/// the host desktop usually keeps the Super key for itself.
+fn shortcut(key: &Key, modifiers: keyboard::Modifiers) -> Option<Message> {
+    match key.as_ref() {
+        Key::Named(Named::Super) => Some(Message::Toggle(Panel::Launcher)),
+        Key::Named(Named::Space) if modifiers.control() => Some(Message::Toggle(Panel::Launcher)),
+        Key::Named(Named::Escape) => Some(Message::ClosePanel),
+        Key::Named(Named::ArrowDown) => Some(Message::MoveSelection(1)),
+        Key::Named(Named::ArrowUp) => Some(Message::MoveSelection(-1)),
+        _ => None,
+    }
+}
+
+fn iced_theme(scheme: Scheme) -> Theme {
+    let p = scheme.palette();
+    let (name, base) = match scheme {
+        Scheme::Light => ("Horizon Light", Theme::Light),
+        Scheme::Dark => ("Horizon Dark", Theme::Dark),
+    };
+    Theme::custom(
+        name,
+        iced::theme::Palette {
+            background: style::color(p.background),
+            text: style::color(p.text),
+            primary: style::color(p.accent),
+            danger: style::color(p.danger),
+            ..base.palette()
+        },
+    )
+}
+
+/// Stand-in apps, shown only when the system has no `.desktop` files at all
+/// (for example in a bare container), so the shell still has something to show.
+fn sample_apps_catalog() -> Vec<App> {
+    [
+        ("horizon-files", "Files", "Browse your folders and drives"),
+        ("firefox", "Firefox", "Browse the web"),
+        ("horizon-terminal", "Terminal", "Run commands"),
+        (
+            "horizon-settings",
+            "Settings",
+            "Change how HorizonOS looks and works",
+        ),
+        ("horizon-text", "Text Editor", "Write and edit text files"),
+        ("horizon-photos", "Photos", "View and organise pictures"),
+        ("horizon-music", "Music", "Play your music library"),
+        ("horizon-calendar", "Calendar", "Plan your days"),
+        ("horizon-store", "Software", "Install and update apps"),
+    ]
+    .into_iter()
+    .map(|(id, name, summary)| App {
+        id: id.to_string(),
+        name: name.to_string(),
+        summary: summary.to_string(),
+        exec: id.to_string(),
+        icon: String::new(),
+        keywords: Vec::new(),
+    })
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Option<Options>, String> {
+        Options::parse(args.iter().map(|a| a.to_string()))
+    }
+
+    #[test]
+    fn options_parse() {
+        assert_eq!(parse(&[]), Ok(Some(Options::default())));
+        assert_eq!(parse(&["--help"]), Ok(None));
+        assert_eq!(
+            parse(&["--mode", "dark", "--open", "quick"]),
+            Ok(Some(Options {
+                mode: Some(Mode::Dark),
+                open: Panel::Quick
+            }))
+        );
+        assert!(parse(&["--mode"]).is_err());
+        assert!(parse(&["--mode", "pink"]).is_err());
+        assert!(parse(&["--wat"]).is_err());
+    }
+
+    #[test]
+    fn shortcuts() {
+        let none = keyboard::Modifiers::default();
+        assert!(matches!(
+            shortcut(&Key::Named(Named::Super), none),
+            Some(Message::Toggle(Panel::Launcher))
+        ));
+        assert!(shortcut(&Key::Named(Named::Space), none).is_none());
+        assert!(matches!(
+            shortcut(&Key::Named(Named::Space), keyboard::Modifiers::CTRL),
+            Some(Message::Toggle(Panel::Launcher))
+        ));
+    }
+}

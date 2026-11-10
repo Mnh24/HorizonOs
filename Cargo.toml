@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = ["crates/horizon-core", "crates/horizon-shell", "crates/horizon-session"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+repository = "https://github.com/mnh24/horizonos"
+
+[workspace.dependencies]
+horizon-core = { path = "crates/horizon-core" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+
+[profile.release]
+lto = "thin"
+strip = true
+
+# Dependencies are optimised even in development builds: the software
+# renderer is too slow to use otherwise. Our own crates stay quick to compile.
+[profile.dev.package."*"]
+opt-level = 2

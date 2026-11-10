@@ -1,0 +1,81 @@
+# Architecture
+
+## The stack
+
+HorizonOS does not write its own kernel. It takes the Linux kernel and the
+standard Linux plumbing, and builds its own desktop on top in Rust.
+
+| Layer | Component | Written by us? |
+| --- | --- | --- |
+| Apps | Files, Settings, Terminal, Software | Yes, in Rust (later milestones) |
+| Shell | `horizon-shell`: bar, dock, launcher, quick settings, notifications | Yes, in Rust |
+| Session | `horizon-session`: starts and supervises the desktop | Yes, in Rust |
+| Compositor | Draws windows and handles input (Wayland) | First an existing Rust compositor, later our own `horizon-comp` |
+| System services | NetworkManager, BlueZ, PipeWire, UPower, systemd, greetd | No, standard Linux components |
+| Kernel and drivers | Linux, Mesa, firmware | No |
+| Base distribution | Packages, updates, installer image | Arch Linux as the base (see Decisions) |
+
+Reusing the kernel and system services is what makes real hardware (Wi-Fi,
+GPUs, laptops' sleep and battery) and existing Linux apps work from day one.
+
+## Crates
+
+```
+horizon-core      tokens, config, app catalog        (no UI dependencies)
+     ▲
+horizon-shell     the desktop UI                     (iced)
+horizon-session   starts compositor, then the shell  (std only)
+```
+
+- **`horizon-core`** holds everything two components must agree on: the design
+  tokens (`theme`), the user's configuration (`config`) and how installed apps
+  are found, searched and started (`apps`). It is plain Rust with unit tests.
+- **`horizon-shell`** follows the Elm architecture that iced uses: one `Shell`
+  state, a `Message` enum, an `update` function and views. `view.rs` has one
+  function per surface (`bar`, `dock`, `launcher`, `quick_settings`).
+- **`horizon-session`** is what the login manager runs. It starts the
+  compositor, waits for its Wayland socket, starts the shell, restarts the shell
+  if it crashes, and ends the session when the compositor exits. The compositor
+  and shell commands can be overridden with `HORIZON_COMPOSITOR` and
+  `HORIZON_SHELL`.
+
+## Preview mode and the real session
+
+Today the shell draws the whole desktop in one normal window. That keeps
+development fast: it runs on any Linux desktop with no special setup.
+
+In a real session each surface becomes its own Wayland
+[layer-shell](https://wayland.app/protocols/wlr-layer-shell-unstable-v1)
+surface: the bar anchored to the top, the dock to the bottom, the launcher and
+quick settings as overlays. The views are already split per surface so this
+change touches the windowing code, not the UI.
+
+## Talking to the system
+
+The shell will reach system services over D-Bus, each behind a small Rust
+module with the same shape (current state + a stream of changes + actions):
+
+| Feature | Service |
+| --- | --- |
+| Wi-Fi, wired network | NetworkManager |
+| Bluetooth | BlueZ |
+| Volume, audio devices | PipeWire (WirePlumber) |
+| Battery, power profiles | UPower, power-profiles-daemon |
+| Brightness, lock, sleep, shut down | systemd-logind |
+| Notifications | The shell itself implements `org.freedesktop.Notifications` |
+
+None of this is connected yet. The quick-settings switches are visual only and
+the panel says so.
+
+## Decisions
+
+| Decision | Choice | Why | Status |
+| --- | --- | --- | --- |
+| Kernel | Linux | Hardware and app support | Decided by the project owner |
+| Language | Rust | Memory safety and speed for a long-running desktop | Decided by the project owner |
+| Display protocol | Wayland only | Modern, secure, what all current toolkits target; X11 apps run through Xwayland | Proposed |
+| UI toolkit | iced | Pure Rust, GPU-accelerated with a software fallback, used in production by the COSMIC desktop | Proposed, in use in the skeleton |
+| Interim compositor | `cosmic-comp` | Written in Rust, supports floating windows and layer-shell | Proposed; must be verified in M1 before relying on it |
+| Own compositor | `horizon-comp` on [Smithay](https://github.com/Smithay/smithay) | Full control over window management and animations | Planned for M4 |
+| Base distribution | Arch Linux | Rolling releases give laptops recent kernels and drivers; `archiso` makes image building simple | Proposed |
+| License | Not chosen | Needs the project owner's decision | Open |

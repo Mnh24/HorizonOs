@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Horizon
+Comment=The HorizonOS desktop
+Exec=horizon-session
+Type=Application
+DesktopNames=Horizon
