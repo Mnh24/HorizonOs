@@ -22,10 +22,10 @@ the computer ("live" mode). From there you can install it to the disk.
 
 ## 1. Get the image
 
-**Download it.** On the project's GitHub page open **Actions → Install
-image**, open the newest run with a green tick, and download **horizonos-iso**
-under *Artifacts*. Unzip the download to get the `.iso` file (about 1.6 GB).
-A new image is built automatically whenever the system changes.
+**Download it.** On the project's GitHub page open **Releases**, open the
+newest version, and download `horizonos-<date>-x86_64.iso` (about 1.8 GB)
+and `SHA256SUMS` under *Assets*. Test builds of every change are under
+**Actions → Install image** (newest green run → *Artifacts*).
 
 **Or build it yourself** on Arch Linux:
 
@@ -48,6 +48,8 @@ Windows, macOS and Linux. Other virtual machine programs work the same way.
 3. Hard disk: create a new one of **20 GB**.
 4. **Start** the machine. Press Enter at the boot menu, or wait.
 5. The HorizonOS desktop appears. Continue with step 3 below.
+
+![The live desktop with the Welcome window, in a virtual machine](images/live-desktop.png)
 
 ## 2b. Install on a real PC
 

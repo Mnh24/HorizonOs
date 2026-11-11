@@ -7,7 +7,7 @@ on a PC erases the whole disk you choose.
 
 ## Download
 
-- `horizonos-<date>-x86_64.iso`: the live and install image. Start a PC or
+- `horizonos-<date>-x86_64.iso` (about 1.8 GB): the live and install image. Start a PC or
   virtual machine from it to try HorizonOS without changing anything, then
   choose **Install HorizonOS** to put it on the disk.
 - `SHA256SUMS`: to check the download. On Linux or macOS run
@@ -17,7 +17,7 @@ on a PC erases the whole disk you choose.
 ## How to install
 
 The full guide, with pictures, is
-[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/main/docs/INSTALL.md).
+[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.1.0/docs/INSTALL.md).
 
 **Virtual machine (VirtualBox)**
 
