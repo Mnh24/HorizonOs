@@ -9,16 +9,22 @@ is behind a panel, so only it can blur it.
 
 ![Frosted Start menu over a window, drawn by horizon-comp](images/frosted-light.png)
 
-## Status: stage 1 of 3
+## Status: stage 2 of 3
 
 | Stage | What it brings | State |
 | --- | --- | --- |
 | 1. Frosted glass | App windows, the shell's taskbar, Start menu and panels, keyboard and mouse, frosted blur behind the shell's glass, `Win`, `Alt+Tab`, `Alt+F4` | **Done**, tested off screen and in a window |
-| 2. Real hardware | Runs directly on a PC's screen, keyboard and mouse (DRM/KMS, libinput, seat management), mouse cursor, several screens, the window list for the taskbar (`wlr-foreign-toplevel-management`), screenshots for other programs (`wlr-screencopy`), Xwayland for older apps | Next |
-| 3. Replace labwc | Our own window title bars (glass, with minimise, maximise and close), dragging and resizing, snapping to screen edges, animations, only redrawing what changed | After stage 2 |
+| 2. Real hardware | Runs directly on a PC's screen, keyboard and mouse (DRM/KMS, libinput, seat management), mouse cursor, several screens, the window list for the taskbar (`wlr-foreign-toplevel-management`), `Win+Arrow` snapping, `Print Screen`, switching to text consoles | **Done**, tested in a virtual machine. Still to come: screenshots for other programs (`wlr-screencopy`) and Xwayland for older apps |
+| 3. Replace labwc | Glass window title bars, animations, only redrawing what changed | Next |
 
-Until stage 2 is done, the install image keeps using labwc, and
-`horizon-comp` can only run inside another desktop or off screen.
+The install image starts `horizon-comp`. If it cannot start, or the user
+ticks *Use the classic desktop* in Welcome, the session uses labwc instead.
+
+On computers without a working graphics driver (most virtual machines),
+Mesa draws in software. There, each frame is drawn off screen and its pixels
+are copied into the screen buffer, because some drivers scramble frames that
+are drawn straight into it. `HORIZON_SCREEN_COPY=0` or `1` overrides the
+choice.
 
 ## Try it
 

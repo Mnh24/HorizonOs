@@ -6,7 +6,8 @@
 //! - The graphics card is driven with DRM/KMS: one output per connected
 //!   screen, each placed to the right of the previous one. Frames are drawn
 //!   with OpenGL ES through GBM; on computers without a working GPU driver
-//!   (including most virtual machines) Mesa draws them in software.
+//!   (including most virtual machines) Mesa draws them in software, off
+//!   screen, and the pixels are copied to the screen ([`copy_to_screen`]).
 //! - Keyboard, mouse and touchpad come from libinput.
 //!
 //! This follows the structure of Smithay's "anvil" example, reduced to one
@@ -19,11 +20,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
-use smithay::backend::allocator::{Fourcc, Modifier};
-use smithay::backend::drm::compositor::FrameFlags;
-use smithay::backend::drm::exporter::gbm::GbmFramebufferExporter;
-use smithay::backend::drm::output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements};
-use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, DrmNode};
+use smithay::backend::allocator::{Format, Fourcc, Modifier};
+use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, DrmNode, GbmBufferedSurface};
 use smithay::backend::egl::{EGLContext, EGLDevice, EGLDisplay};
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
 use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
@@ -46,8 +44,12 @@ use crate::render::{FrameElement, Frames};
 use crate::state::Horizon;
 
 type Allocator = GbmAllocator<DrmDeviceFd>;
-type Exporter = GbmFramebufferExporter<DrmDeviceFd>;
-type Screen = DrmOutput<Allocator, Exporter, (), DrmDeviceFd>;
+/// A screen's queue of buffers: draw into the next free one, then queue it
+/// to be shown at the screen's next refresh.
+type Screen = GbmBufferedSurface<Allocator, ()>;
+
+/// The formats screens are asked to show, best first.
+const SCREEN_FORMATS: [Fourcc; 2] = [Fourcc::Xrgb8888, Fourcc::Argb8888];
 
 /// Flat grey shown while nothing else is drawn.
 const CLEAR: [f32; 4] = [0.06, 0.07, 0.09, 1.0];
@@ -65,7 +67,12 @@ struct ScreenState {
 struct Hardware {
     renderer: GlesRenderer,
     frames: Frames,
-    manager: DrmOutputManager<Allocator, Exporter, (), DrmDeviceFd>,
+    drm: DrmDevice,
+    allocator: Allocator,
+    render_formats: Vec<Format>,
+    /// Draw frames off screen and copy them to the screen (see
+    /// [`copy_to_screen`]). On with software rendering, or `HORIZON_SCREEN_COPY=1`.
+    copy: bool,
     scanner: DrmScanner,
     screens: HashMap<crtc::Handle, ScreenState>,
     active: bool,
@@ -113,16 +120,19 @@ impl Hardware {
         output.change_current_state(Some(wl_mode), Some(Transform::Normal), None, Some((x, 0).into()));
         state.space.map_output(&output, (x, 0));
 
-        let planes = self.manager.device().planes(&crtc).ok();
-        let screen = self.manager.initialize_output::<_, FrameElement>(
-            crtc,
-            mode,
-            &[connector.handle()],
-            &output,
-            planes,
-            &mut self.renderer,
-            &DrmOutputRenderElements::default(),
-        );
+        let screen = self
+            .drm
+            .create_surface(crtc, mode, &[connector.handle()])
+            .map_err(|e| e.to_string())
+            .and_then(|surface| {
+                GbmBufferedSurface::new(
+                    surface,
+                    self.allocator.clone(),
+                    &SCREEN_FORMATS,
+                    self.render_formats.iter().copied(),
+                )
+                .map_err(|e| e.to_string())
+            });
         match screen {
             Ok(screen) => {
                 eprintln!(
@@ -156,7 +166,7 @@ impl Hardware {
     }
 
     fn rescan(&mut self, state: &mut Horizon) {
-        let Ok(scan) = self.scanner.scan_connectors(self.manager.device()) else {
+        let Ok(scan) = self.scanner.scan_connectors(&self.drm) else {
             return;
         };
         for event in scan {
@@ -193,22 +203,17 @@ impl Hardware {
             if wants_screenshot && saved.is_none() {
                 saved = Some(screenshot(&mut self.renderer, &screen.output, &elements));
             }
-            // Everything goes into the main layer of the screen: the frame is one
-            // composite with blur, and hardware layers (the cursor layer, say)
-            // only add risk, especially with software rendering.
-            match screen
-                .screen
-                .render_frame(&mut self.renderer, &elements, CLEAR, FrameFlags::empty())
-            {
-                Ok(result) if !result.is_empty => match screen.screen.queue_frame(()) {
-                    Ok(()) => {
-                        screen.waiting = true;
-                        drew = true;
-                    }
-                    Err(problem) => eprintln!("horizon-comp: a frame could not be shown: {problem}"),
-                },
-                Ok(_) => {}
-                Err(problem) => eprintln!("horizon-comp: a frame could not be drawn: {problem}"),
+            let shown = if self.copy {
+                copy_to_screen(&mut self.renderer, screen, &elements)
+            } else {
+                draw_to_screen(&mut self.renderer, screen, &elements)
+            };
+            match shown {
+                Ok(()) => {
+                    screen.waiting = true;
+                    drew = true;
+                }
+                Err(problem) => eprintln!("horizon-comp: a frame could not be shown: {problem}"),
             }
         }
         if drew || saved.is_some() {
@@ -233,6 +238,76 @@ impl Hardware {
         if state.needs_redraw {
             self.render(state);
         }
+    }
+}
+
+/// Draws the whole frame into the screen's next free buffer and queues it.
+/// The whole screen is redrawn: the frame has frosted glass in it, which
+/// changes whenever anything behind the glass does.
+fn draw_to_screen(
+    renderer: &mut GlesRenderer,
+    screen: &mut ScreenState,
+    elements: &[FrameElement],
+) -> Result<(), String> {
+    let size = screen.output.current_mode().ok_or("no mode")?.size;
+    let (mut buffer, _age) = screen.screen.next_buffer().map_err(|e| e.to_string())?;
+    {
+        let mut target = renderer.bind(&mut buffer).map_err(|e| e.to_string())?;
+        smithay::backend::renderer::damage::OutputDamageTracker::new(size, 1.0, screen_transform())
+            .render_output(renderer, &mut target, 0, elements, CLEAR)
+            .map_err(|e| format!("{e:?}"))?;
+    }
+    screen
+        .screen
+        .queue_buffer(None, None, ())
+        .map_err(|e| e.to_string())
+}
+
+/// Draws the frame off screen and copies its pixels into the screen's next
+/// buffer. Used with software rendering: some drivers (the plain display of
+/// most virtual machines) scramble frames that Mesa draws straight into a
+/// screen buffer, while frames drawn off screen are always right.
+fn copy_to_screen(
+    renderer: &mut GlesRenderer,
+    screen: &mut ScreenState,
+    elements: &[FrameElement],
+) -> Result<(), String> {
+    use smithay::backend::allocator::dmabuf::{DmabufMappingMode, DmabufSyncFlags};
+    let (pixels, (width, height)) = screenshot(renderer, &screen.output, elements)?;
+    let (buffer, _age) = screen.screen.next_buffer().map_err(|e| e.to_string())?;
+    let stride = buffer.strides().next().ok_or("screen buffer has no planes")? as usize;
+    let (width, height) = (width as usize, height as usize);
+    let mapping = buffer
+        .map_plane(0, DmabufMappingMode::WRITE)
+        .map_err(|e| e.to_string())?;
+    if mapping.length() < stride * (height - 1) + width * 4 {
+        return Err("screen buffer is smaller than the screen".into());
+    }
+    let _ = buffer.sync_plane(0, DmabufSyncFlags::START | DmabufSyncFlags::WRITE);
+    // SAFETY: the mapping is at least `length()` bytes, checked above, and
+    // stays mapped until `mapping` is dropped at the end of this function.
+    let target = unsafe { std::slice::from_raw_parts_mut(mapping.ptr() as *mut u8, mapping.length()) };
+    for (y, row) in pixels.chunks_exact(width * 4).take(height).enumerate() {
+        let line = &mut target[y * stride..y * stride + width * 4];
+        // Off-screen pixels are R, G, B, A in memory; the screen wants B, G, R, X.
+        for (out, pixel) in line.as_chunks_mut::<4>().0.iter_mut().zip(row.as_chunks::<4>().0) {
+            *out = [pixel[2], pixel[1], pixel[0], 0xff];
+        }
+    }
+    let _ = buffer.sync_plane(0, DmabufSyncFlags::END | DmabufSyncFlags::WRITE);
+    drop(mapping);
+    screen
+        .screen
+        .queue_buffer(None, None, ())
+        .map_err(|e| e.to_string())
+}
+
+/// How frames are oriented in screen buffers. `HORIZON_SCREEN_FLIP=1` flips
+/// them, for drivers that store rows the other way round.
+fn screen_transform() -> Transform {
+    match std::env::var("HORIZON_SCREEN_FLIP").as_deref() {
+        Ok("1") => Transform::Flipped180,
+        _ => Transform::Normal,
     }
 }
 
@@ -316,24 +391,19 @@ pub fn run(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> {
         .filter(|format| !software && render_node.is_some() || format.modifier == Modifier::Linear)
         .copied()
         .collect::<Vec<_>>();
-    let manager = DrmOutputManager::new(
-        drm,
-        GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT),
-        GbmFramebufferExporter::new(gbm.clone(), render_node.or(Some(node))),
-        Some(gbm),
-        [
-            Fourcc::Argb8888,
-            Fourcc::Xrgb8888,
-            Fourcc::Abgr8888,
-            Fourcc::Xbgr8888,
-        ],
-        render_formats,
-    );
-
+    let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
+    let _ = (node, render_node);
     let hardware = Rc::new(RefCell::new(Hardware {
         renderer,
         frames,
-        manager,
+        drm,
+        allocator,
+        render_formats,
+        copy: match std::env::var("HORIZON_SCREEN_COPY").as_deref() {
+            Ok("1") => true,
+            Ok("0") => false,
+            _ => software,
+        },
         scanner: DrmScanner::new(),
         screens: HashMap::new(),
         active: true,
@@ -394,19 +464,20 @@ pub fn run(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> {
             match event {
                 SessionEvent::PauseSession => {
                     libinput.suspend();
-                    hw.manager.pause();
+                    hw.drm.pause();
                     hw.active = false;
                 }
                 SessionEvent::ActivateSession => {
                     if let Err(problem) = libinput.resume() {
                         eprintln!("horizon-comp: input did not come back: {problem:?}");
                     }
-                    if let Err(problem) = hw.manager.activate(false) {
+                    if let Err(problem) = hw.drm.activate(false) {
                         eprintln!("horizon-comp: screens did not come back: {problem}");
                     }
                     hw.active = true;
                     for screen in hw.screens.values_mut() {
                         screen.waiting = false;
+                        screen.screen.reset_buffers();
                     }
                     for output in state.space.outputs().cloned().collect::<Vec<_>>() {
                         layer_map_for_output(&output).arrange();
