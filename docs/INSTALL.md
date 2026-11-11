@@ -126,6 +126,17 @@ stays in the Start menu as **Welcome**.
 
 ![The Welcome window](images/welcome.png)
 
+## Classic desktop
+
+HorizonOS normally runs on its own compositor, which draws the frosted
+glass. Apps that only support the older X11 system, such as Steam, do not
+open there yet. For them, open **Welcome**, tick **Use the classic desktop
+from the next start**, and restart. The classic desktop looks the same,
+with see-through glass instead of frosted. Untick it to go back.
+
+If the HorizonOS compositor cannot start on a computer, the classic desktop
+starts by itself.
+
 ## Keyboard shortcuts
 
 | Keys | Action |
