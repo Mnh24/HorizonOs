@@ -3,9 +3,18 @@ name: Release
 # Publishes a release: pushing a version tag such as v0.1.0 builds the
 # HorizonOS .iso and attaches it, with its SHA256 checksum, to a GitHub
 # release whose description is distro/RELEASE_NOTES.md.
+#
+# It can also be started by hand (Actions > Release > Run workflow) with a
+# version: the tag is then created on the chosen branch's newest commit.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag to create, for example v0.1.0"
+        required: true
+        default: v0.1.0
 
 jobs:
   build:
@@ -52,5 +61,8 @@ jobs:
           files: |
             out/*.iso
             out/SHA256SUMS
+          tag_name: ${{ inputs.version || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: HorizonOS ${{ inputs.version || github.ref_name }}
           body_path: distro/RELEASE_NOTES.md
           fail_on_unmatched_files: true
