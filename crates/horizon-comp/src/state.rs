@@ -33,6 +33,7 @@ use smithay::wayland::selection::data_device::{
     set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
 };
 use smithay::wayland::selection::SelectionHandler;
+use smithay::wayland::session_lock::SessionLockManagerState;
 use smithay::wayland::shell::wlr_layer::{
     KeyboardInteractivity, Layer, LayerSurface as WlrLayerSurface, LayerSurfaceData, WlrLayerShellHandler,
     WlrLayerShellState,
@@ -82,6 +83,9 @@ pub struct Horizon {
     pub swipe: Option<crate::gestures::Swipe>,
     /// Windows hidden by "show desktop", to bring back in the same order.
     pub desktop_hidden: Vec<Window>,
+    /// Lets a lock screen take over the screen (see [`crate::lock`]).
+    pub session_lock_state: SessionLockManagerState,
+    pub lock: crate::lock::Lock,
     /// What the pointer should look like, as the focused program asked.
     pub cursor: CursorImageStatus,
     /// The window list the taskbar reads.
@@ -124,6 +128,7 @@ impl Horizon {
         let data_device_state = DataDeviceState::new::<Self>(&dh);
         let viewporter_state = ViewporterState::new::<Self>(&dh);
         let pointer_gestures_state = PointerGesturesState::new::<Self>(&dh);
+        let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, |_| true);
         let toplevel_list = crate::windows::ToplevelList::new(&dh);
 
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -180,6 +185,8 @@ impl Horizon {
             pointer_gestures_state,
             swipe: None,
             desktop_hidden: Vec::new(),
+            session_lock_state,
+            lock: Default::default(),
             cursor: CursorImageStatus::default_named(),
             toplevel_list,
             minimized: Vec::new(),
@@ -206,6 +213,11 @@ impl Horizon {
     pub fn surface_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
         let output = self.output()?;
         let output_geo = self.space.output_geometry(&output)?;
+        if self.lock.locked {
+            // Only the lock screen can be pointed at.
+            let surface = self.lock.surface_on(&output)?;
+            return Some((surface.clone(), output_geo.loc.to_f64()));
+        }
         let layers = layer_map_for_output(&output);
 
         let in_layer = |layer: Layer| {
@@ -233,6 +245,14 @@ impl Horizon {
 
     /// Gives `window` the keyboard and brings it to the front.
     pub fn focus_window(&mut self, window: Option<&Window>) {
+        if self.lock.locked {
+            // New windows wait behind the lock screen.
+            if let Some(window) = window {
+                self.space.raise_element(window, false);
+            }
+            self.focus_lock();
+            return;
+        }
         let serial = SERIAL_COUNTER.next_serial();
         if let Some(window) = window {
             self.space.raise_element(window, true);
@@ -283,6 +303,9 @@ impl Horizon {
     /// Keyboard focus for layer surfaces that ask for it, such as the open
     /// Start menu, and back to the window when they go away.
     fn update_layer_focus(&mut self) {
+        if self.lock.locked {
+            return;
+        }
         let Some(output) = self.output() else {
             return;
         };

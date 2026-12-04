@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Locks the computer: Win+L, Start menu > Lock, and before the computer sleeps.
+#
+#   horizon-lock             lock now (returns once the screen is locked)
+#   horizon-lock --on-sleep  stay running and lock whenever the computer is
+#                            about to sleep (started by horizon-session)
+#
+# The screen is drawn by swaylock; the compositor keeps everything else out
+# of reach until the password is typed (see crates/horizon-comp/src/lock.rs).
+
+set -u
+
+lock() {
+    # Already locked.
+    if pgrep -u "$(id -u)" -x swaylock >/dev/null; then
+        return 0
+    fi
+    # -f: return once the screen is locked, so "lock, then sleep" is safe.
+    swaylock -f \
+        --color 0b1026 \
+        --show-failed-attempts \
+        --indicator-caps-lock \
+        --indicator-idle-visible \
+        --indicator-radius 90 \
+        --indicator-thickness 8 \
+        --font "Inter" \
+        --inside-color 1b1f2acc --inside-clear-color 1b1f2acc \
+        --inside-ver-color 2f62eacc --inside-wrong-color d13b3bcc \
+        --ring-color 7aa2ff --ring-clear-color 9aa2b4 \
+        --ring-ver-color 2f62ea --ring-wrong-color ff7b7b \
+        --key-hl-color eceef3 --bs-hl-color ff7b7b \
+        --line-color 00000000 --line-clear-color 00000000 \
+        --line-ver-color 00000000 --line-wrong-color 00000000 \
+        --separator-color 00000000 \
+        --text-color eceef3 --text-clear-color eceef3 \
+        --text-ver-color ffffff --text-wrong-color ffffff \
+        --text-caps-lock-color eceef3
+}
+
+# Waits for "about to sleep" from the login service, locks, and lets the
+# computer sleep. A "delay" inhibitor makes the computer wait (a few seconds
+# at most) until the screen is locked, so it never wakes up unlocked.
+on_sleep() {
+    while :; do
+        systemd-inhibit --what=sleep --mode=delay --who=HorizonOS \
+            --why="Lock the screen before sleeping" \
+            "$0" --wait-for-sleep || sleep 5
+    done
+}
+
+wait_for_sleep() {
+    local pid
+    exec 3< <(exec gdbus monitor --system --dest org.freedesktop.login1 \
+        --object-path /org/freedesktop/login1)
+    pid=$!
+    grep -m1 -q "PrepareForSleep (true" <&3
+    kill "$pid" 2>/dev/null
+    lock
+}
+
+case "${1:-}" in
+    --on-sleep) on_sleep ;;
+    --wait-for-sleep) wait_for_sleep ;;
+    "") lock ;;
+    *) echo "Usage: horizon-lock [--on-sleep]" >&2; exit 2 ;;
+esac

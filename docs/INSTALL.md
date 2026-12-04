@@ -114,19 +114,25 @@ network work.
 
 ## Updating
 
+No USB stick is needed: the computer downloads the update itself. Your
+files, settings and apps are kept.
+
 **HorizonOS 0.1.1 and newer:** open the Start menu and choose **HorizonOS
-Update**. It checks GitHub for a newer HorizonOS, installs it, and offers to
-update the apps (Firefox, LibreOffice, ...) and the Linux system too. Restart
-when it asks.
+Update**. The window shows your version and the newest one. Press
+**Install**, type your password, and wait while it shows the progress
+(tick *Also update apps* to update Firefox, LibreOffice and the Linux system
+too). Press **Restart now** when it is done.
+
+An update file you downloaded yourself (in *Downloads*) is listed in the same
+window under *From a downloaded file*; press **Install** next to it.
 
 **Without internet on the computer:** on any computer, download
 `horizonos-update-x86_64.tar.gz` from the newest release on the download
-page (<https://github.com/Mnh24/horizonos-releases/releases>), copy it to the HorizonOS computer (for example on a USB stick), and in
-*Foot* run:
-
-```sh
-horizon-update ~/Downloads/horizonos-update-x86_64.tar.gz
-```
+page (<https://github.com/Mnh24/horizonos-releases/releases>), copy it into
+*Downloads* on the HorizonOS computer (for example with a USB stick), and
+install it from **HorizonOS Update** as above. Some new features need
+extra Arch packages; those are installed the next time the computer is
+online and you run HorizonOS Update.
 
 **From HorizonOS 0.1.0** (it has no HorizonOS Update yet): download
 `horizonos-update-x86_64.tar.gz` as above, then in *Foot* run:
@@ -177,6 +183,7 @@ starts by itself.
 | `Win+Up` | Maximise the window |
 | `Win+E` | File manager |
 | `Win+T` | Terminal |
+| `Win+L` | Lock the computer (type your password to come back) |
 | `Print Screen` | Screenshot of the whole screen, saved in Pictures/Screenshots |
 | `Win+Shift+S` | Screenshot of an area you pick |
 | `Ctrl+Shift+Esc` | Task manager |

@@ -188,6 +188,21 @@ impl Frames {
         let mode = output.current_mode().ok_or("the screen has no mode")?;
         let size = mode.size;
         let scale = Scale::from(1.0);
+        if state.lock.locked {
+            // Only the lock screen; black until the lock program draws it.
+            let mut frame = self.cursor(state, renderer, output);
+            if let Some(surface) = state.lock.surface_on(output) {
+                frame.extend(render_elements_from_surface_tree(
+                    renderer,
+                    surface,
+                    (0, 0),
+                    1.0,
+                    1.0,
+                    Kind::Unspecified,
+                ));
+            }
+            return Ok(frame);
+        }
         let (mut scene, composite) = self.textures(renderer, size)?;
 
         // Panels above and below the windows, and which of them are glass.

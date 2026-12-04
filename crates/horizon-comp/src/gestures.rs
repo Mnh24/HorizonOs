@@ -115,6 +115,9 @@ impl Horizon {
     }
 
     fn swipe_action(&mut self, action: SwipeAction) {
+        if self.lock.locked {
+            return;
+        }
         match action {
             SwipeAction::ShowDesktop => self.show_desktop(),
             SwipeAction::BringBack => {

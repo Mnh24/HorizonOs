@@ -49,6 +49,14 @@ icon!(
     r#"<path d="M12 3v9"/><path d="M6.6 6.9a8 8 0 1 0 10.8 0"/>"#
 );
 icon!(
+    MOON,
+    r#"<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>"#
+);
+icon!(
+    SIGN_OUT,
+    r#"<path d="M9 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4"/><path d="M16 16l4-4-4-4"/><path d="M20 12H9"/>"#
+);
+icon!(
     RESTART,
     r#"<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>"#
 );

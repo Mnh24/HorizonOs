@@ -180,17 +180,36 @@ enum Panel {
 /// Ways to end the session from the Start menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Power {
+    Lock,
+    Sleep,
+    SignOut,
     ShutDown,
     Restart,
 }
 
 impl Power {
-    /// The `systemctl` verb. The login service lets the person at the
-    /// computer do this without a password.
-    fn verb(self) -> &'static str {
+    /// The command that does it. The login service lets the person at the
+    /// computer sleep, restart and shut down without a password.
+    fn command(self) -> &'static str {
         match self {
-            Power::ShutDown => "poweroff",
-            Power::Restart => "reboot",
+            Power::Lock => "horizon-lock",
+            // Locks first, so the computer never wakes up unlocked (the
+            // session's horizon-lock --on-sleep does it too, when running).
+            Power::Sleep => "horizon-lock; systemctl suspend",
+            // Ending the compositor ends the session; labwc in the classic desktop.
+            Power::SignOut => "horizon-comp --quit || labwc --exit",
+            Power::ShutDown => "systemctl poweroff",
+            Power::Restart => "systemctl reboot",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Power::Lock => "Lock",
+            Power::Sleep => "Sleep",
+            Power::SignOut => "Sign out",
+            Power::ShutDown => "Shut down",
+            Power::Restart => "Restart",
         }
     }
 }
@@ -223,6 +242,8 @@ enum Message {
     CycleMode,
     ToggleGlass,
     Power(Power),
+    /// The power button in the Start menu: show or hide its choices.
+    TogglePowerMenu,
     /// The system state was read in the background.
     StatusRead(Status),
     NetworksRead(Vec<WifiNetwork>),
@@ -317,6 +338,8 @@ struct Shell {
     adjusting: bool,
     /// The open page of quick settings.
     page: QuickPage,
+    /// Whether the Start menu shows Sleep, Sign out, Restart and Shut down.
+    power_menu: bool,
     networks: Vec<WifiNetwork>,
     /// The network chosen in the list: its buttons and password field show.
     picked: Option<String>,
@@ -390,6 +413,7 @@ impl Shell {
             brightness: 0.0,
             adjusting: false,
             page: QuickPage::Main,
+            power_menu: false,
             wifi_problem: None,
             bluetooth_devices: Vec::new(),
             bluetooth_scanning: false,
@@ -593,6 +617,7 @@ impl Shell {
     /// mode this also creates or removes the surface that holds the panel.
     fn open(&mut self, panel: Panel) -> Task<Message> {
         self.panel = panel;
+        self.power_menu = false;
         self.query.clear();
         self.selected = 0;
         self.picked = None;
@@ -977,11 +1002,16 @@ impl Shell {
                     }
                 }
             }
+            Message::TogglePowerMenu => self.power_menu = !self.power_menu,
             Message::Power(action) => {
-                let started = std::process::Command::new("systemctl").arg(action.verb()).spawn();
+                let started = std::process::Command::new("sh")
+                    .args(["-c", action.command()])
+                    .spawn();
                 if let Err(problem) = started {
-                    return self.notify(format!("Could not {}: {problem}", action.verb()));
+                    let words = action.label().to_lowercase();
+                    return self.notify(format!("Could not {words}: {problem}"));
                 }
+                return self.open(Panel::None);
             }
             // Layer-shell requests added by `to_layer_message`: the runtime
             // acts on them before they could reach this function.
@@ -1194,8 +1224,9 @@ mod tests {
 
     #[test]
     fn power_verbs() {
-        assert_eq!(Power::ShutDown.verb(), "poweroff");
-        assert_eq!(Power::Restart.verb(), "reboot");
+        assert_eq!(Power::ShutDown.command(), "systemctl poweroff");
+        assert_eq!(Power::Restart.command(), "systemctl reboot");
+        assert!(Power::Sleep.command().starts_with("horizon-lock"));
     }
 
     #[test]

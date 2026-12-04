@@ -36,6 +36,7 @@ for path in \
     etc/udev/rules.d/60-horizon-io-scheduler.rules \
     etc/xdg/mimeapps.list \
     usr/local/bin/horizon-install-gaming \
+    usr/local/bin/horizon-lock \
     usr/share/applications/horizon-welcome.desktop; do
     mode=644
     [ -x "$airootfs/$path" ] && mode=755
@@ -50,6 +51,7 @@ fi
 
 echo "$version" >"$bundle/VERSION"
 install -m755 "$repo/distro/update/install.sh" "$bundle/install.sh"
+install -Dm644 "$repo/distro/update/PACKAGES" "$files/usr/share/horizon/packages"
 : >"$bundle/REMOVED"
 
 mkdir -p "$out"

@@ -126,7 +126,8 @@ Chosen by the project owner, in this order. Each is a light Rust program
 (iced, software rendering, glass style) unless noted.
 
 1. [ ] Public download repository (`Mnh24/horizonos-releases`) for images and updates
-2. [ ] Lock screen (`Win+L`), Sleep and Sign out in the Start menu; graphical sign-in screen
+2. [x] Lock screen (`Win+L`), Sleep and Sign out in the Start menu
+   - [ ] Our own lock and sign-in screens (clock, picture, user list) instead of swaylock
 3. [ ] Notifications: pop-ups and a notification centre with Do not disturb
 4. [ ] Settings app: display, Wi-Fi, Bluetooth, sound, theme and accent, wallpaper, users, updates, default apps
 5. [ ] Task View (`Win+Tab`, three fingers up), `Alt+Tab` with previews, virtual desktops

@@ -27,6 +27,9 @@ fn classic_desktop() -> bool {
 const DEFAULT_SHELL: &str = "horizon-shell --session";
 /// Started once, after the shell. It exits at once if the user turned it off.
 const DEFAULT_WELCOME: &str = "horizon-welcome --startup";
+/// Locks the screen whenever the computer is about to sleep (lid closed,
+/// Start menu > Sleep). Runs for the whole session.
+const LOCK_ON_SLEEP: &[&str] = &["horizon-lock", "--on-sleep"];
 
 /// Generous on purpose: on an old PC with a cold hard drive, loading the
 /// window manager and the graphics drivers alone can take over 15 seconds.
@@ -98,6 +101,16 @@ fn run() -> Result<ExitCode, String> {
         // Not supervised: the user closes it when they are done.
         let _ = spawn(&welcome);
     }
+    let lock_command: Vec<String> = LOCK_ON_SLEEP.iter().map(|s| s.to_string()).collect();
+    // In its own process group, so its helpers end with it.
+    let lock_on_sleep = {
+        use std::os::unix::process::CommandExt;
+        Command::new(&lock_command[0])
+            .args(&lock_command[1..])
+            .process_group(0)
+            .spawn()
+            .ok()
+    };
     let mut shell_started = Instant::now();
     let mut failed_starts = 0;
 
@@ -129,6 +142,11 @@ fn run() -> Result<ExitCode, String> {
     if let Some(mut shell) = shell {
         let _ = shell.kill();
         let _ = shell.wait();
+    }
+    if let Some(mut helper) = lock_on_sleep {
+        let group = format!("-{}", helper.id());
+        let _ = Command::new("kill").args(["-TERM", "--", &group]).status();
+        let _ = helper.wait();
     }
     Ok(if status.success() {
         ExitCode::SUCCESS

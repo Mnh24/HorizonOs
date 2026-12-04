@@ -4,6 +4,7 @@
 //!
 //! - `screenshot <path>`: save the next frame as a PNG file. The answer,
 //!   `ok` or `error: ...`, comes once the file is written.
+//! - `quit`: end the session (Start menu > Sign out).
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -54,10 +55,21 @@ fn handle(state: &mut Horizon, stream: UnixStream) {
             state.screenshots.push((PathBuf::from(path), Some(reply)));
             state.needs_redraw = true;
         }
+        None if line.trim() == "quit" => {
+            let _ = writeln!(reply, "ok");
+            state.loop_signal.stop();
+        }
         _ => {
             let _ = writeln!(reply, "error: unknown command");
         }
     }
+}
+
+/// `horizon-comp --quit`: ends the running session.
+pub fn quit() -> Result<(), String> {
+    let mut stream =
+        UnixStream::connect(socket_path()?).map_err(|e| format!("is horizon-comp running? {e}"))?;
+    writeln!(stream, "quit").map_err(|e| e.to_string())
 }
 
 /// `horizon-comp --screenshot PATH`: asks the running compositor for a

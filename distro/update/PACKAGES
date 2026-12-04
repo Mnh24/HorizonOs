@@ -1,0 +1,3 @@
+# Arch packages HorizonOS needs that older versions did not install.
+# An update installs the missing ones (this needs the internet).
+swaylock

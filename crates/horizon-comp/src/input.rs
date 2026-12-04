@@ -36,6 +36,8 @@ pub enum Shortcut {
     Screenshot,
     /// Ctrl+Alt+F1 to F12: switch to that text console (on real hardware).
     Console(i32),
+    /// Win+L: lock the computer.
+    Lock,
 }
 
 impl Horizon {
@@ -54,6 +56,9 @@ impl Horizon {
                     time,
                     |state, modifiers, key| {
                         let sym = key.modified_sym();
+                        if state.lock.locked {
+                            return state.locked_key(modifiers, sym, pressed);
+                        }
                         let is_super = matches!(sym, Keysym::Super_L | Keysym::Super_R);
                         if is_super {
                             if pressed {
@@ -84,6 +89,7 @@ impl Horizon {
                                     Keysym::Down => Some(Shortcut::Minimize),
                                     Keysym::e | Keysym::E => Some(Shortcut::Run("thunar")),
                                     Keysym::t | Keysym::T => Some(Shortcut::Run("foot")),
+                                    Keysym::l | Keysym::L => Some(Shortcut::Lock),
                                     _ => None,
                                 };
                                 if let Some(shortcut) = shortcut {
@@ -252,8 +258,36 @@ impl Horizon {
         self.window_for(&focus)
     }
 
+    /// While locked, the keys go to the lock screen, except switching to a
+    /// text console, and Win+L when the lock program is gone.
+    fn locked_key(
+        &mut self,
+        modifiers: &smithay::input::keyboard::ModifiersState,
+        sym: Keysym,
+        pressed: bool,
+    ) -> FilterResult<Shortcut> {
+        self.super_alone = false;
+        if !pressed {
+            return FilterResult::Forward;
+        }
+        let raw = sym.raw();
+        if modifiers.ctrl
+            && modifiers.alt
+            && (Keysym::XF86_Switch_VT_1.raw()..=Keysym::XF86_Switch_VT_12.raw()).contains(&raw)
+        {
+            return FilterResult::Intercept(Shortcut::Console(
+                (raw - Keysym::XF86_Switch_VT_1.raw() + 1) as i32,
+            ));
+        }
+        if modifiers.logo && matches!(sym, Keysym::l | Keysym::L) && !self.lock.has_program() {
+            return FilterResult::Intercept(Shortcut::Lock);
+        }
+        FilterResult::Forward
+    }
+
     pub fn shortcut(&mut self, shortcut: Shortcut) {
         match shortcut {
+            Shortcut::Lock => crate::spawn("horizon-lock"),
             Shortcut::Start => crate::spawn("horizon-shell --toggle start"),
             Shortcut::Close => {
                 let focus = self.keyboard().current_focus();

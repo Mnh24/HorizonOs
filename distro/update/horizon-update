@@ -23,6 +23,8 @@ releases=https://github.com/Mnh24/horizonos-releases/releases
 api=https://api.github.com/repos/Mnh24/horizonos-releases
 bundle_name=horizonos-update-x86_64.tar.gz
 version_file=/usr/share/horizon/version
+# Arch packages HorizonOS needs (see install_packages).
+packages_file=/usr/share/horizon/packages
 
 installed_version() {
     # 0.1.0 did not record its version.
@@ -91,8 +93,30 @@ apply_unpacked() {
     fi
     systemctl daemon-reload 2>/dev/null || true
     udevadm control --reload 2>/dev/null || true
+    install_packages "$packages_file"
     echo "$version" >"$version_file"
     echo "HorizonOS $version is installed."
+}
+
+# Installs the Arch packages listed in $1 (one per line, # for comments)
+# that this computer does not have yet; new features can need them.
+install_packages() {
+    local list=$1 wanted missing
+    [ -f "$list" ] || return 0
+    wanted=$(sed 's/#.*//' "$list" | xargs)
+    [ -n "$wanted" ] || return 0
+    # shellcheck disable=SC2086 # one word per package
+    missing=$(pacman -T $wanted | xargs) || true
+    [ -n "$missing" ] || return 0
+    echo "==> Installing new parts: $missing"
+    # With an old package list the download can fail; Arch then needs the
+    # whole system updated with it (a partial update could break apps).
+    # shellcheck disable=SC2086
+    if ! pacman -S --needed --noconfirm $missing 2>/dev/null &&
+        ! pacman -Syu --needed --noconfirm $missing; then
+        echo "Could not install $missing now (no internet?). The rest of the update is" >&2
+        echo "installed; run HorizonOS Update again later to finish." >&2
+    fi
 }
 
 apply_file() {
@@ -227,6 +251,8 @@ main() {
         fi
     else
         echo "HorizonOS is up to date."
+        # Parts an update from a file could not install without internet.
+        install_packages "$packages_file"
     fi
 
     update_system

@@ -11,6 +11,7 @@ mod gestures;
 mod grabs;
 mod hardware;
 mod input;
+mod lock;
 mod render;
 mod state;
 mod windows;
@@ -24,12 +25,14 @@ Usage:
   horizon-comp [--window | --headless WIDTHxHEIGHT] [-- COMMAND...]
   horizon-comp [-- COMMAND...]     (from a text console: use the screens)
   horizon-comp --screenshot FILE.png
+  horizon-comp --quit
 
   --window        Run in a window on the current desktop (the default when
                   a desktop is running; otherwise the PC's screens are used)
   --headless WxH  Run with no screen at all, for tests; see the picture
                   with --screenshot
   --screenshot    Save what the running compositor shows as a PNG file
+  --quit          End the running session (sign out)
   -- COMMAND      Start COMMAND once ready, for example: -- horizon-shell --session
 
 Set HORIZON_BLUR=0 to turn frosted glass off.
@@ -87,6 +90,12 @@ fn main() {
                     fail("--screenshot needs a file name");
                 };
                 if let Err(problem) = control::screenshot(&path) {
+                    fail(&problem);
+                }
+                return;
+            }
+            "--quit" => {
+                if let Err(problem) = control::quit() {
                     fail(&problem);
                 }
                 return;

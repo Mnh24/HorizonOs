@@ -389,22 +389,29 @@ fn start_menu(shell: &Shell) -> Element<'_, Message> {
     // Only in a real session: in a preview window these would switch off the
     // developer's own computer.
     if shell.session {
-        let power = |source: &'static str, label: &'static str, action: Power| {
-            button(
-                row![
-                    icon(source, 15.0, color(p.text)),
-                    text(label).size(type_size::CAPTION + 1.0)
-                ]
-                .spacing(space::SM)
-                .align_y(Alignment::Center),
-            )
-            .padding([space::SM, space::MD])
-            .style(style::ghost(p, false, radius::CONTROL))
-            .on_press(Message::Power(action))
-        };
-        footer = footer
-            .push(power(icons::RESTART, "Restart", Power::Restart))
-            .push(power(icons::POWER, "Shut down", Power::ShutDown));
+        let lock = button(
+            row![
+                icon(icons::LOCK, 15.0, color(p.text)),
+                text(Power::Lock.label()).size(type_size::CAPTION + 1.0)
+            ]
+            .spacing(space::SM)
+            .align_y(Alignment::Center),
+        )
+        .padding([space::SM, space::MD])
+        .style(style::ghost(p, false, radius::CONTROL))
+        .on_press(Message::Power(Power::Lock));
+        let power = button(
+            row![
+                icon(icons::POWER, 15.0, color(p.text)),
+                text("Power").size(type_size::CAPTION + 1.0)
+            ]
+            .spacing(space::SM)
+            .align_y(Alignment::Center),
+        )
+        .padding([space::SM, space::MD])
+        .style(style::ghost(p, shell.power_menu, radius::CONTROL))
+        .on_press(Message::TogglePowerMenu);
+        footer = footer.push(lock).push(power);
     } else {
         footer = footer.push(gap::vertical().height(31));
     }
@@ -422,12 +429,50 @@ fn start_menu(shell: &Shell) -> Element<'_, Message> {
             rule(),
             container(body).height(Fill),
             rule(),
+            power_menu(shell, p),
             footer
         ])
         .width(520)
         .height(580)
         .style(move |_| style::panel(p)),
     )
+}
+
+/// Sleep, Sign out, Restart and Shut down, above the Start menu's footer
+/// while its power button is pressed.
+fn power_menu<'a>(shell: &'a Shell, p: Palette) -> Element<'a, Message> {
+    if !(shell.session && shell.power_menu) {
+        return gap::vertical().height(0).into();
+    }
+    let choice = |source: &'static str, action: Power| {
+        button(
+            column![
+                icon(source, 18.0, color(p.text)),
+                text(action.label()).size(type_size::CAPTION + 1.0)
+            ]
+            .spacing(space::XS)
+            .align_x(Alignment::Center)
+            .width(Fill),
+        )
+        .width(Fill)
+        .padding([space::SM, space::XS])
+        .style(style::ghost(p, false, radius::CONTROL))
+        .on_press(Message::Power(action))
+    };
+    column![
+        row![
+            choice(icons::MOON, Power::Sleep),
+            choice(icons::SIGN_OUT, Power::SignOut),
+            choice(icons::RESTART, Power::Restart),
+            choice(icons::POWER, Power::ShutDown),
+        ]
+        .spacing(space::XS)
+        .padding([space::XS, space::SM]),
+        container(gap::vertical().height(1))
+            .width(Fill)
+            .style(move |_| style::divider(p)),
+    ]
+    .into()
 }
 
 /// `name`, cut to at most `limit` characters with an ellipsis if needed.
