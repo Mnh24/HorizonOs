@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 exclude = ["vendor"]
-members = ["crates/horizon-core", "crates/horizon-shell", "crates/horizon-session", "crates/horizon-welcome", "crates/horizon-comp"]
+members = ["crates/horizon-core", "crates/horizon-shell", "crates/horizon-session", "crates/horizon-welcome", "crates/horizon-comp", "crates/horizon-ui", "crates/horizon-updates"]
 
 [workspace.package]
 version = "0.1.1"
@@ -10,6 +10,7 @@ repository = "https://github.com/mnh24/horizonos"
 
 [workspace.dependencies]
 horizon-core = { path = "crates/horizon-core" }
+horizon-ui = { path = "crates/horizon-ui" }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"

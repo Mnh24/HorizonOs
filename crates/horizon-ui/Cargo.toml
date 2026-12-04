@@ -1,0 +1,10 @@
+[package]
+name = "horizon-ui"
+description = "Shared look of the HorizonOS apps: glass windows, cards, buttons, fields."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+horizon-core.workspace = true
+chrono.workspace = true
+iced.workspace = true

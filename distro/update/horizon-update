@@ -6,6 +6,11 @@
 #   horizon-update FILE.tar.gz  install an update file downloaded by hand (no internet needed)
 #   horizon-update --check      only print the installed and the newest version
 #
+# Options for the HorizonOS Update window, which asks its questions itself:
+#   --yes      install without asking, and do not offer to restart
+#   --apps     also update the apps and the system (with --yes)
+#   --no-apps  do not update them (with --yes)
+#
 # An update file (horizonos-update-x86_64.tar.gz, attached to every release)
 # holds HorizonOS's own programs and settings files. Apps such as Firefox and
 # the Linux system itself are updated by pacman, Arch Linux's package manager.
@@ -101,23 +106,48 @@ apply_file() {
     fi
 }
 
+# Ask a yes/no question; with --yes the answer is $2 (the default).
+ask() {
+    local question=$1 default=$2 answer
+    if [ "$assume_yes" = yes ]; then
+        [ "$default" = yes ]
+        return
+    fi
+    read -r -p "$question " answer || answer=
+    case "${answer,,}" in
+        y | yes) return 0 ;;
+        n | no) return 1 ;;
+        *) [ "$default" = yes ] ;;
+    esac
+}
+
 update_system() {
-    echo
-    echo "Apps (Firefox, LibreOffice, ...) and the Linux system can be updated too."
-    echo "This downloads from the internet and can take a while."
-    read -r -p "Update them now? [Y/n]: " answer
-    case "${answer,,}" in n | no) return 0 ;; esac
+    if [ "$apps" = no ]; then
+        return 0
+    fi
+    if [ "$apps" = ask ]; then
+        echo
+        echo "Apps (Firefox, LibreOffice, ...) and the Linux system can be updated too."
+        echo "This downloads from the internet and can take a while."
+        ask "Update them now? [Y/n]:" yes || return 0
+    fi
+    echo "==> Updating apps and the system"
     # The signing keys first: old keys make the rest of the update fail.
     pacman -Sy --needed --noconfirm archlinux-keyring
     pacman -Su --noconfirm
+    echo "Apps and the system are up to date."
 }
 
 offer_restart() {
     echo
     echo "Restart the computer to start using the update."
-    read -r -p "Restart now? [y/N]: " answer
-    case "${answer,,}" in y | yes) systemctl reboot ;; esac
+    if [ "$assume_yes" = no ] && ask "Restart now? [y/N]:" no; then
+        systemctl reboot
+    fi
 }
+
+assume_yes=no
+apps=ask
 
 main() {
     if [ "${1:-}" = --check ]; then
@@ -130,8 +160,28 @@ main() {
         return
     fi
 
+    local file=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --yes) assume_yes=yes ;;
+            --apps) apps=yes ;;
+            --no-apps) apps=no ;;
+            -*) echo "Unknown option: $1" >&2; return 2 ;;
+            *) file=$1 ;;
+        esac
+        shift
+    done
+    if [ "$assume_yes" = yes ] && [ "$apps" = ask ]; then
+        apps=no
+    fi
+
     if [ "$(id -u)" -ne 0 ]; then
-        exec sudo HORIZON_UPDATE_NO_PAUSE="${HORIZON_UPDATE_NO_PAUSE:-}" "$0" "$@"
+        local again=()
+        [ "$assume_yes" = yes ] && again+=(--yes)
+        [ "$apps" = yes ] && again+=(--apps)
+        [ "$apps" = no ] && again+=(--no-apps)
+        [ -n "$file" ] && again+=("$file")
+        exec sudo HORIZON_UPDATE_NO_PAUSE="${HORIZON_UPDATE_NO_PAUSE:-}" "$0" "${again[@]}"
     fi
     trap pause EXIT
 
@@ -139,8 +189,9 @@ main() {
     echo "================"
     echo
 
-    if [ -n "${1:-}" ]; then
-        apply_file "$1"
+    if [ -n "$file" ]; then
+        apply_file "$file"
+        update_system
         offer_restart
         return
     fi
@@ -158,31 +209,30 @@ main() {
     local updated=no
     if is_newer "$newest" "$current"; then
         echo "HorizonOS $newest is available."
-        read -r -p "Install it? [Y/n]: " answer
-        case "${answer,,}" in
-            n | no) ;;
-            *)
-                local tmp
-                tmp=$(mktemp -d)
-                echo "==> Downloading"
-                curl -fL --progress-bar -o "$tmp/$bundle_name" "$releases/download/v$newest/$bundle_name"
-                curl -fsSL -o "$tmp/SHA256SUMS" "$releases/download/v$newest/SHA256SUMS"
-                (cd "$tmp" && grep " $bundle_name\$" SHA256SUMS | sha256sum -c --quiet) || {
-                    echo "The download is damaged. Nothing was changed; try again." >&2
-                    rm -rf "$tmp"
-                    return 1
-                }
-                apply_file "$tmp/$bundle_name"
+        if ask "Install it? [Y/n]:" yes; then
+            local tmp
+            tmp=$(mktemp -d)
+            echo "==> Downloading HorizonOS $newest"
+            curl -fsSL -o "$tmp/$bundle_name" "$releases/download/v$newest/$bundle_name"
+            curl -fsSL -o "$tmp/SHA256SUMS" "$releases/download/v$newest/SHA256SUMS"
+            echo "==> Checking the download"
+            (cd "$tmp" && grep " $bundle_name\$" SHA256SUMS | sha256sum -c --quiet) || {
+                echo "The download is damaged. Nothing was changed; try again." >&2
                 rm -rf "$tmp"
-                updated=yes
-                ;;
-        esac
+                return 1
+            }
+            apply_file "$tmp/$bundle_name"
+            rm -rf "$tmp"
+            updated=yes
+        fi
     else
         echo "HorizonOS is up to date."
     fi
 
     update_system
-    [ "$updated" = yes ] && offer_restart
+    if [ "$updated" = yes ]; then
+        offer_restart
+    fi
     return 0
 }
 

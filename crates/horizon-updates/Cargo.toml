@@ -1,0 +1,10 @@
+[package]
+name = "horizon-updates"
+description = "HorizonOS Update: the window that finds and installs updates."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+horizon-core.workspace = true
+horizon-ui.workspace = true
+iced.workspace = true

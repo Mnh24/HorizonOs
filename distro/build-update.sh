@@ -13,13 +13,13 @@ out=${1:?usage: build-update.sh OUTPUT_FOLDER}
 version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")
 [ -n "$version" ] || { echo "No version in Cargo.toml" >&2; exit 1; }
 
-(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome -p horizon-comp)
+(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome -p horizon-comp -p horizon-updates)
 
 stage=$(mktemp -d)
 bundle=$stage/horizonos-update
 files=$bundle/files
 mkdir -p "$files"
-for program in horizon-shell horizon-session horizon-welcome horizon-comp; do
+for program in horizon-shell horizon-session horizon-welcome horizon-comp horizon-updates; do
     install -Dm755 "$repo/target/release/$program" "$files/usr/bin/$program"
 done
 install -Dm644 "$repo/distro/labwc/rc.xml" "$files/usr/share/horizon/labwc/rc.xml"
