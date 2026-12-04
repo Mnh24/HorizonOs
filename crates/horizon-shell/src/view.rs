@@ -14,7 +14,8 @@ use iced::{border, window, Alignment, Element, Fill, Font, Padding};
 
 use crate::icons::{self, icon};
 use crate::style::{self, color};
-use crate::{AppIcon, Message, Panel, Power, QuickPage, Shell, PASSWORD_ID, SEARCH_ID};
+use crate::{AppIcon, DesktopAction, Message, Panel, Power, QuickPage, Shell, PASSWORD_ID, SEARCH_ID};
+use horizon_core::desktop::{DesktopItem, ItemKind};
 
 pub const TASKBAR_HEIGHT: f32 = 48.0;
 /// Pinned apps per row in the Start menu.
@@ -45,12 +46,143 @@ pub fn surface(shell: &Shell, id: window::Id) -> Element<'_, Message> {
     }
 }
 
+/// Width and height of one desktop icon's cell.
+const CELL: (f32, f32) = (96.0, 100.0);
+
+/// The wallpaper (the user's picture, or the HorizonOS sky), the icons of
+/// what is in the Desktop folder, and the desktop's right-click menu.
 fn wallpaper(shell: &Shell) -> Element<'_, Message> {
     let p = shell.palette();
-    container(gap::horizontal())
+    let background: Element<'_, Message> = match &shell.wallpaper_image {
+        Some((_, handle)) => iced::widget::image(handle.clone())
+            .width(Fill)
+            .height(Fill)
+            .content_fit(iced::ContentFit::Cover)
+            .into(),
+        None => container(gap::horizontal())
+            .width(Fill)
+            .height(Fill)
+            .style(move |_| style::wallpaper(p))
+            .into(),
+    };
+    let icons = iced::widget::responsive(move |size| desktop_layer(shell, size));
+    let layer = mouse_area(icons)
+        .on_move(Message::DesktopPointer)
+        .on_press(Message::DesktopClick)
+        .on_right_press(Message::DesktopMenu);
+    stack![background, layer].into()
+}
+
+fn desktop_layer(shell: &Shell, size: iced::Size) -> Element<'_, Message> {
+    // Icons go down the left side, then the next column, as on Windows.
+    let usable = (size.height - TASKBAR_HEIGHT - space::MD * 2.0).max(CELL.1);
+    let per_column = ((usable / CELL.1) as usize).max(1);
+    let mut columns = Row::new().spacing(space::XS);
+    for (number, chunk) in shell.desktop_items.chunks(per_column).enumerate() {
+        let mut column = Column::new();
+        for (offset, item) in chunk.iter().enumerate() {
+            column = column.push(desktop_icon(shell, number * per_column + offset, item));
+        }
+        columns = columns.push(column);
+    }
+    let icons = container(columns).width(Fill).height(Fill).padding(space::MD);
+    let Some(at) = shell.desktop_menu else {
+        return icons.into();
+    };
+    stack![icons, desktop_menu(shell, at, size)].into()
+}
+
+fn desktop_icon<'a>(shell: &'a Shell, index: usize, item: &'a DesktopItem) -> Element<'a, Message> {
+    let picture: Element<'a, Message> = match item.kind {
+        ItemKind::Folder => icon(icons::FOLDER, 46.0, iced::Color::from_rgb8(0xF6, 0xC3, 0x4E)).into(),
+        ItemKind::File => icon(icons::FILE, 44.0, iced::Color::from_rgb8(0xEE, 0xF2, 0xF8)).into(),
+        ItemKind::Launcher => {
+            let stem = item
+                .path
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let app = shell
+                .apps
+                .iter()
+                .find(|app| app.id == stem || item.icon.as_deref() == Some(app.id.as_str()));
+            match app {
+                Some(app) => app_tile(shell, app, 44.0),
+                None => letter_tile(&stem, &item.name, 44.0),
+            }
+        }
+    };
+    let selected = shell.desktop_selected == Some(index);
+    let label = container(
+        text(item.name.clone())
+            .size(type_size::CAPTION)
+            .color(iced::Color::WHITE)
+            .align_x(Alignment::Center)
+            .wrapping(Wrapping::WordOrGlyph),
+    )
+    .padding([1.0, 5.0])
+    .max_height(36)
+    .style(|_| container::Style {
+        background: Some(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.35).into()),
+        border: border::rounded(4.0),
+        ..container::Style::default()
+    });
+    let p = shell.palette();
+    let cell = container(
+        column![picture, label]
+            .spacing(space::XS)
+            .align_x(Alignment::Center),
+    )
+    .center_x(CELL.0)
+    .height(CELL.1)
+    .padding([space::SM, space::XS])
+    .style(move |_| {
+        if selected {
+            container::Style {
+                background: Some(color(p.accent).scale_alpha(0.35).into()),
+                border: border::rounded(radius::CONTROL)
+                    .width(1.0)
+                    .color(color(p.accent).scale_alpha(0.8)),
+                ..container::Style::default()
+            }
+        } else {
+            container::Style::default()
+        }
+    });
+    mouse_area(cell)
+        .on_press(Message::DesktopSelect(index))
+        .on_double_click(Message::DesktopOpen(index))
+        .into()
+}
+
+fn desktop_menu(shell: &Shell, at: iced::Point, size: iced::Size) -> Element<'_, Message> {
+    const WIDTH: f32 = 230.0;
+    let p = shell.palette();
+    let mut items = Column::new().spacing(2.0);
+    for action in DesktopAction::ALL {
+        items = items.push(
+            button(text(action.label()).size(type_size::BODY))
+                .width(Fill)
+                .padding([space::SM, space::MD])
+                .style(style::ghost(p, false, radius::CONTROL))
+                .on_press(Message::DesktopAction(action)),
+        );
+    }
+    let height = DesktopAction::ALL.len() as f32 * 36.0 + space::SM * 2.0;
+    let x = at.x.min(size.width - WIDTH - space::SM).max(0.0);
+    let y =
+        at.y.min(size.height - TASKBAR_HEIGHT - height - space::SM)
+            .max(0.0);
+    let menu = opaque(
+        container(items)
+            .width(WIDTH)
+            .padding(space::SM)
+            .style(move |_| style::panel(p)),
+    );
+    container(menu)
+        .padding(Padding::ZERO.left(x).top(y))
         .width(Fill)
         .height(Fill)
-        .style(move |_| style::wallpaper(p))
         .into()
 }
 

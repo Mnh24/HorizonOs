@@ -10,6 +10,7 @@ use std::{env, fs, io};
 pub mod apps;
 pub mod catalog;
 pub mod config;
+pub mod desktop;
 pub mod settings;
 pub mod store;
 pub mod system;

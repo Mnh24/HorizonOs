@@ -28,6 +28,9 @@ pub struct Appearance {
     pub glass: bool,
     #[serde(flatten)]
     pub schedule: Schedule,
+    /// A picture for the desktop. `None`: the HorizonOS sky.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wallpaper: Option<PathBuf>,
 }
 
 fn yes() -> bool {
@@ -40,6 +43,7 @@ impl Default for Appearance {
             mode: Mode::default(),
             glass: true,
             schedule: Schedule::default(),
+            wallpaper: None,
         }
     }
 }
@@ -162,6 +166,7 @@ mod tests {
         let mut config = Config::default();
         config.appearance.mode = Mode::Light;
         config.taskbar.pinned = vec!["firefox".into()];
+        config.appearance.wallpaper = Some("/home/sam/Pictures/beach.jpg".into());
         config.save(&path).unwrap();
         assert_eq!(Config::load(&path).unwrap(), config);
         fs::remove_dir_all(dir).unwrap();

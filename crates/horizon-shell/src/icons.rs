@@ -101,3 +101,11 @@ pub fn icon<'a>(source: &'static str, size: f32, color: Color) -> Svg<'a> {
         .height(size)
         .style(move |_, _| svg::Style { color: Some(color) })
 }
+icon!(
+    FOLDER,
+    r#"<path d="M3 6.5a1.5 1.5 0 0 1 1.5-1.5h4.6l2 2.2h8.4a1.5 1.5 0 0 1 1.5 1.5v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/><path d="M3 10h18"/>"#
+);
+icon!(
+    FILE,
+    r#"<path d="M6 2.5h8l4.5 4.5v14.5H6z"/><path d="M14 2.5V7h4.5"/><path d="M9 12h6"/><path d="M9 15.5h6"/>"#
+);

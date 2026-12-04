@@ -6,6 +6,8 @@
 //! room: default apps, the password, the time zone, updates and facts about
 //! the computer.
 
+use std::path::PathBuf;
+
 use horizon_core::settings::{self, About, Choice, DefaultApps};
 use horizon_core::system::{self, BluetoothDevice, Security, SoundOutput, Status, WifiNetwork};
 use horizon_core::theme::{space, type_size, Mode, Palette, Scheme};
@@ -135,6 +137,8 @@ enum Message {
     // Personalisation
     SetMode(Mode),
     SetGlass(bool),
+    WallpapersRead(Vec<Thumbnail>),
+    SetWallpaper(Option<PathBuf>),
     // Apps
     DefaultsRead(Vec<DefaultApps>),
     SetDefault(usize, AppChoice),
@@ -195,6 +199,9 @@ struct Settings {
     admin_problem: Option<String>,
 
     about: Option<About>,
+
+    wallpaper: Option<PathBuf>,
+    wallpapers: Option<Vec<Thumbnail>>,
 }
 
 impl Settings {
@@ -235,6 +242,8 @@ impl Settings {
             admin_password: String::new(),
             admin_problem: None,
             about: None,
+            wallpaper: config.appearance.wallpaper.clone(),
+            wallpapers: None,
         };
         let open = settings.open(page);
         (settings, open)
@@ -283,7 +292,7 @@ impl Settings {
                 ])
             }
             Page::Update | Page::About => ui::background(settings::about).map(Message::AboutRead),
-            Page::Personalisation => Task::none(),
+            Page::Personalisation => ui::background(thumbnails).map(Message::WallpapersRead),
         }
     }
 
@@ -410,6 +419,14 @@ impl Settings {
             Message::SetGlass(on) => {
                 self.glass = on;
                 if let Err(problem) = ui::save_config(|c| c.appearance.glass = on) {
+                    self.problem = Some(problem);
+                }
+            }
+
+            Message::WallpapersRead(found) => self.wallpapers = Some(found),
+            Message::SetWallpaper(path) => {
+                self.wallpaper = path.clone();
+                if let Err(problem) = ui::save_config(|c| c.appearance.wallpaper = path) {
                     self.problem = Some(problem);
                 }
             }
@@ -876,6 +893,7 @@ impl Settings {
         }
         column![
             block(p, "Colours", modes.into()),
+            block(p, "Wallpaper", self.wallpaper_choices(p)),
             card(
                 p,
                 "Glass",
@@ -891,6 +909,51 @@ impl Settings {
         ]
         .spacing(space::MD)
         .into()
+    }
+
+    fn wallpaper_choices(&self, p: Palette) -> Element<'_, Message> {
+        let Some(found) = &self.wallpapers else {
+            return ui::note(p, "Finding pictures\u{2026}");
+        };
+        let choice = |picture: Element<'static, Message>, chosen: bool, pick: Option<PathBuf>| {
+            button(picture)
+                .padding(3)
+                .style(chosen_style(p, chosen))
+                .on_press(Message::SetWallpaper(pick))
+        };
+        let sky = container(
+            text("HorizonOS")
+                .size(type_size::CAPTION)
+                .color(iced::Color::WHITE),
+        )
+        .center_x(THUMB.0 as f32)
+        .center_y(THUMB.1 as f32)
+        .style(|_| container::Style {
+            background: Some(
+                iced::gradient::Linear::new(iced::Radians(std::f32::consts::PI))
+                    .add_stop(0.0, iced::Color::from_rgb8(0x1B, 0x3A, 0x6B))
+                    .add_stop(1.0, iced::Color::from_rgb8(0xE8, 0x9A, 0x5B))
+                    .into(),
+            ),
+            ..container::Style::default()
+        });
+        let mut grid = row![choice(sky.into(), self.wallpaper.is_none(), None)].spacing(space::SM);
+        for thumb in found {
+            let picture = iced::widget::image(thumb.handle.clone())
+                .width(THUMB.0 as f32)
+                .height(THUMB.1 as f32);
+            grid = grid.push(choice(
+                picture.into(),
+                self.wallpaper.as_ref() == Some(&thumb.path),
+                Some(thumb.path.clone()),
+            ));
+        }
+        let hint = if found.is_empty() {
+            "Put pictures in your Pictures folder to use them as the wallpaper."
+        } else {
+            "Pictures from your Pictures folder. Add more there."
+        };
+        column![grid.wrap(), ui::note(p, hint)].spacing(space::SM).into()
     }
 
     fn apps_page(&self, p: Palette) -> Element<'_, Message> {
@@ -1188,4 +1251,33 @@ mod tests {
             assert!(!page.name().is_empty());
         }
     }
+}
+
+/// Size of a wallpaper preview.
+const THUMB: (u32, u32) = (150, 94);
+/// How many pictures the wallpaper page shows.
+const MAX_THUMBS: usize = 12;
+
+#[derive(Debug, Clone)]
+struct Thumbnail {
+    path: PathBuf,
+    handle: iced::widget::image::Handle,
+}
+
+/// Small previews of the pictures that can be the wallpaper. They are made
+/// small here so a page of big photos does not fill the memory.
+fn thumbnails() -> Vec<Thumbnail> {
+    horizon_core::desktop::wallpaper_choices()
+        .into_iter()
+        .filter_map(|path| {
+            let picture = image::open(&path).ok()?;
+            let small = picture
+                .resize_to_fill(THUMB.0, THUMB.1, image::imageops::FilterType::Triangle)
+                .to_rgba8();
+            let (width, height) = small.dimensions();
+            let handle = iced::widget::image::Handle::from_rgba(width, height, small.into_raw());
+            Some(Thumbnail { path, handle })
+        })
+        .take(MAX_THUMBS)
+        .collect()
 }

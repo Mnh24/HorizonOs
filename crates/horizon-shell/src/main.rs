@@ -25,6 +25,7 @@ use chrono::{DateTime, Local};
 use horizon_core::apps::{self, App};
 use horizon_core::catalog::Catalog;
 use horizon_core::config::Config;
+use horizon_core::desktop::{self, DesktopItem};
 use horizon_core::system::{self, BluetoothDevice, Notification, Security, SoundOutput, Status, WifiNetwork};
 use horizon_core::theme::{self, Mode, Palette, Scheme};
 use iced::keyboard::{self, key::Named, Key};
@@ -180,6 +181,36 @@ enum Panel {
     Notifications,
 }
 
+/// The desktop's right-click menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DesktopAction {
+    NewFolder,
+    Terminal,
+    OpenFolder,
+    Wallpaper,
+    Settings,
+}
+
+impl DesktopAction {
+    pub const ALL: [DesktopAction; 5] = [
+        DesktopAction::NewFolder,
+        DesktopAction::OpenFolder,
+        DesktopAction::Terminal,
+        DesktopAction::Wallpaper,
+        DesktopAction::Settings,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            DesktopAction::NewFolder => "New folder",
+            DesktopAction::Terminal => "Open in Terminal",
+            DesktopAction::OpenFolder => "Open the Desktop folder",
+            DesktopAction::Wallpaper => "Change wallpaper",
+            DesktopAction::Settings => "Settings",
+        }
+    }
+}
+
 /// Ways to end the session from the Start menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Power {
@@ -219,6 +250,8 @@ impl Power {
 
 /// The text field for a Wi-Fi password in quick settings.
 const PASSWORD_ID: &str = "wifi-password";
+/// How often the Desktop folder is read again, in seconds.
+const DESKTOP_EVERY: u32 = 3;
 /// How often the network, sound and battery state is read again, in seconds.
 const STATUS_EVERY: u32 = 10;
 
@@ -249,6 +282,15 @@ enum Message {
     Run(&'static [&'static str]),
     /// The power button in the Start menu: show or hide its choices.
     TogglePowerMenu,
+    /// The pointer moved over the desktop (for where its menu opens).
+    DesktopPointer(iced::Point),
+    /// A click on the empty desktop: unselect, close the menu.
+    DesktopClick,
+    DesktopSelect(usize),
+    DesktopOpen(usize),
+    /// A right-click on the desktop.
+    DesktopMenu,
+    DesktopAction(DesktopAction),
     /// The system state was read in the background.
     StatusRead(Status),
     NetworksRead(Vec<WifiNetwork>),
@@ -353,6 +395,17 @@ struct Shell {
     page: QuickPage,
     /// Whether the Start menu shows Sleep, Sign out, Restart and Shut down.
     power_menu: bool,
+    /// The Desktop folder and the icons of what is in it.
+    desktop_dir: Option<PathBuf>,
+    desktop_items: Vec<DesktopItem>,
+    desktop_selected: Option<usize>,
+    /// Where the desktop's right-click menu is open.
+    desktop_menu: Option<iced::Point>,
+    desktop_pointer: iced::Point,
+    /// Seconds since the Desktop folder was read.
+    desktop_age: u32,
+    /// The user's wallpaper picture, loaded.
+    wallpaper_image: Option<(PathBuf, image::Handle)>,
     /// Notifications on the Notifications page, newest first.
     notifications: Vec<Notification>,
     networks: Vec<WifiNetwork>,
@@ -431,6 +484,13 @@ impl Shell {
             page: QuickPage::Main,
             power_menu: false,
             notifications: Vec::new(),
+            desktop_dir: desktop::desktop_dir(),
+            desktop_items: Vec::new(),
+            desktop_selected: None,
+            desktop_menu: None,
+            desktop_pointer: iced::Point::ORIGIN,
+            desktop_age: DESKTOP_EVERY,
+            wallpaper_image: None,
             wifi_problem: None,
             bluetooth_devices: Vec::new(),
             bluetooth_scanning: false,
@@ -776,6 +836,81 @@ impl Shell {
         if let Ok(config) = Config::load(&path) {
             self.config = config;
             self.refresh_scheme();
+            self.refresh_wallpaper();
+        }
+    }
+
+    /// Loads the wallpaper picture when the choice changed.
+    fn refresh_wallpaper(&mut self) {
+        let wanted = self.config.appearance.wallpaper.clone().filter(|p| p.is_file());
+        let loaded = self.wallpaper_image.as_ref().map(|(path, _)| path);
+        if wanted.as_ref() != loaded {
+            self.wallpaper_image = wanted.map(|path| (path.clone(), image::Handle::from_path(path)));
+        }
+    }
+
+    /// Reads the Desktop folder again (a few small reads).
+    fn refresh_desktop(&mut self) {
+        self.desktop_age = 0;
+        let items = self
+            .desktop_dir
+            .as_deref()
+            .map(desktop::desktop_items)
+            .unwrap_or_default();
+        if items != self.desktop_items {
+            self.desktop_items = items;
+            self.desktop_selected = None;
+        }
+    }
+
+    fn desktop_action(&mut self, action: DesktopAction) -> Task<Message> {
+        self.desktop_menu = None;
+        let dir = self.desktop_dir.clone();
+        let dir_text = dir
+            .as_ref()
+            .map(|d| d.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let started = match action {
+            DesktopAction::NewFolder => {
+                let made = dir
+                    .as_deref()
+                    .ok_or_else(|| "There is no Desktop folder.".to_string());
+                match made.and_then(desktop::new_folder) {
+                    Ok(_) => {
+                        self.refresh_desktop();
+                        return Task::none();
+                    }
+                    Err(problem) => Err(problem),
+                }
+            }
+            DesktopAction::Terminal => std::process::Command::new("foot")
+                .arg(format!("--working-directory={dir_text}"))
+                .spawn()
+                .map(drop)
+                .map_err(|e| e.to_string()),
+            DesktopAction::OpenFolder => {
+                if let Some(dir) = &dir {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                std::process::Command::new("xdg-open")
+                    .arg(&dir_text)
+                    .spawn()
+                    .map(drop)
+                    .map_err(|e| e.to_string())
+            }
+            DesktopAction::Wallpaper => std::process::Command::new("horizon-settings")
+                .arg("personalisation")
+                .spawn()
+                .map(drop)
+                .map_err(|e| e.to_string()),
+            DesktopAction::Settings => std::process::Command::new("horizon-settings")
+                .spawn()
+                .map(drop)
+                .map_err(|e| e.to_string()),
+        };
+        match started {
+            Ok(()) => Task::none(),
+            Err(problem) => self.notify(format!("{}: {problem}", action.label())),
         }
     }
 
@@ -784,6 +919,10 @@ impl Shell {
             Message::Tick => {
                 self.now = Local::now();
                 self.reload_config_if_changed();
+                self.desktop_age += 1;
+                if self.desktop_age >= DESKTOP_EVERY {
+                    self.refresh_desktop();
+                }
                 self.refresh_scheme();
                 self.status_age += 1;
                 if self.status_age >= STATUS_EVERY {
@@ -1063,6 +1202,24 @@ impl Shell {
                 }
             }
             Message::TogglePowerMenu => self.power_menu = !self.power_menu,
+            Message::DesktopPointer(at) => self.desktop_pointer = at,
+            Message::DesktopClick => {
+                self.desktop_selected = None;
+                self.desktop_menu = None;
+            }
+            Message::DesktopSelect(index) => {
+                self.desktop_selected = Some(index);
+                self.desktop_menu = None;
+            }
+            Message::DesktopOpen(index) => {
+                if let Some(item) = self.desktop_items.get(index) {
+                    if let Err(problem) = desktop::open(item) {
+                        return self.notify(problem);
+                    }
+                }
+            }
+            Message::DesktopMenu => self.desktop_menu = Some(self.desktop_pointer),
+            Message::DesktopAction(action) => return self.desktop_action(action),
             Message::Power(action) => {
                 let started = std::process::Command::new("sh")
                     .args(["-c", action.command()])
