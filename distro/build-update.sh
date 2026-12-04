@@ -42,6 +42,12 @@ for path in \
     install -Dm"$mode" "$airootfs/$path" "$files/$path"
 done
 
+# Updates must never touch personal files: only usr/ and etc/ may be inside.
+if [ -n "$(find "$files" -mindepth 1 -maxdepth 1 ! -name usr ! -name etc)" ]; then
+    echo "The update file may only contain usr/ and etc/." >&2
+    exit 1
+fi
+
 echo "$version" >"$bundle/VERSION"
 install -m755 "$repo/distro/update/install.sh" "$bundle/install.sh"
 : >"$bundle/REMOVED"

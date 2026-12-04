@@ -25,7 +25,7 @@ use chrono::{DateTime, Local};
 use horizon_core::apps::{self, App};
 use horizon_core::catalog::Catalog;
 use horizon_core::config::Config;
-use horizon_core::system::{self, Security, Status, WifiNetwork};
+use horizon_core::system::{self, BluetoothDevice, Security, SoundOutput, Status, WifiNetwork};
 use horizon_core::theme::{self, Mode, Palette, Scheme};
 use iced::keyboard::{self, key::Named, Key};
 use iced::widget::{image, operation, svg};
@@ -236,15 +236,44 @@ enum Message {
     VolumeReleased,
     Brightness(f32),
     BrightnessReleased,
-    ShowNetworks(bool),
+    /// Opens a page of quick settings, or goes back to the main page.
+    OpenPage(QuickPage),
     PickNetwork(String),
     Password(String),
     Connect,
-    BluetoothDevices,
+    /// Joining a Wi-Fi network finished.
+    WifiJoined(Result<(), String>),
+    WifiDisconnect(String),
+    WifiForget(String),
+    BluetoothRead(Vec<BluetoothDevice>),
+    /// The search for nearby Bluetooth devices finished.
+    BluetoothScanned,
+    PickDevice(String),
+    BluetoothConnect(String),
+    BluetoothDisconnect(String),
+    BluetoothForget(String),
+    /// Opens Blueman, for what quick settings does not cover.
+    BluetoothMore,
+    SoundOutputsRead(Vec<SoundOutput>),
+    SetSoundOutput(u32),
+    /// Text typed while the Start menu is open and its search field does not
+    /// have the keyboard yet: it goes into the search field.
+    TypeAhead(String),
     /// The window manager's list of open windows changed.
     WindowsChanged(Vec<windows::Window>),
     /// A taskbar button was clicked; the key is from [`Shell::taskbar_entries`].
     TaskbarClick(String),
+}
+
+/// The pages of quick settings. Wi-Fi, Bluetooth and Sound open from the
+/// arrow next to their tile, as on Windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum QuickPage {
+    #[default]
+    Main,
+    Wifi,
+    Bluetooth,
+    Sound,
 }
 
 /// One taskbar button: a pinned app, or an app that is not pinned but has
@@ -286,12 +315,20 @@ struct Shell {
     volume: f32,
     brightness: f32,
     adjusting: bool,
-    /// The Wi-Fi network list in quick settings.
-    show_networks: bool,
+    /// The open page of quick settings.
+    page: QuickPage,
     networks: Vec<WifiNetwork>,
-    /// The network whose password is being typed.
+    /// The network chosen in the list: its buttons and password field show.
     picked: Option<String>,
     password: String,
+    /// Why joining the picked network failed, shown under its password field.
+    wifi_problem: Option<String>,
+    bluetooth_devices: Vec<BluetoothDevice>,
+    /// True while looking for nearby Bluetooth devices.
+    bluetooth_scanning: bool,
+    /// The Bluetooth device chosen in the list.
+    picked_device: Option<String>,
+    sound_outputs: Vec<SoundOutput>,
     /// True while connecting to a network or applying another change.
     busy: bool,
     /// Why the last change failed, shown in quick settings.
@@ -352,7 +389,12 @@ impl Shell {
             volume: 0.0,
             brightness: 0.0,
             adjusting: false,
-            show_networks: false,
+            page: QuickPage::Main,
+            wifi_problem: None,
+            bluetooth_devices: Vec::new(),
+            bluetooth_scanning: false,
+            picked_device: None,
+            sound_outputs: Vec::new(),
             networks: Vec::new(),
             picked: None,
             password: String::new(),
@@ -556,7 +598,9 @@ impl Shell {
         self.picked = None;
         self.password.clear();
         self.problem = None;
-        self.show_networks = false;
+        self.page = QuickPage::Main;
+        self.wifi_problem = None;
+        self.picked_device = None;
         let read = if panel == Panel::Quick {
             self.read_status()
         } else {
@@ -613,13 +657,47 @@ impl Shell {
         background(change).map(Message::Applied)
     }
 
-    fn show_networks(&mut self, show: bool) -> Task<Message> {
-        self.show_networks = show;
+    fn open_page(&mut self, page: QuickPage) -> Task<Message> {
+        self.page = page;
         self.picked = None;
-        if show {
-            background(system::wifi_networks).map(Message::NetworksRead)
-        } else {
-            Task::none()
+        self.password.clear();
+        self.wifi_problem = None;
+        self.picked_device = None;
+        self.problem = None;
+        self.reload_page()
+    }
+
+    fn picked_network(&self) -> Option<&WifiNetwork> {
+        self.networks
+            .iter()
+            .find(|n| Some(&n.name) == self.picked.as_ref())
+    }
+
+    fn picked_network_mut(&mut self) -> Option<&mut WifiNetwork> {
+        let picked = self.picked.clone();
+        self.networks
+            .iter_mut()
+            .find(|n| Some(&n.name) == picked.as_ref())
+    }
+
+    /// Reads what the open page lists, in the background.
+    fn reload_page(&mut self) -> Task<Message> {
+        match self.page {
+            QuickPage::Main => Task::none(),
+            QuickPage::Wifi => background(system::wifi_networks).map(Message::NetworksRead),
+            QuickPage::Bluetooth => {
+                let read = background(system::bluetooth_devices).map(Message::BluetoothRead);
+                if self.bluetooth_scanning || self.status.bluetooth != Some(true) {
+                    return read;
+                }
+                self.bluetooth_scanning = true;
+                let scan = background(|| {
+                    let _ = system::bluetooth_scan();
+                })
+                .map(|()| Message::BluetoothScanned);
+                Task::batch([read, scan])
+            }
+            QuickPage::Sound => background(system::sound_outputs).map(Message::SoundOutputsRead),
         }
     }
 
@@ -664,30 +742,26 @@ impl Shell {
                     }
                 }
                 let wifi_turned_on = status.wifi == Some(true) && self.status.wifi != Some(true);
+                let bluetooth_turned_on =
+                    status.bluetooth == Some(true) && self.status.bluetooth != Some(true);
                 self.status = status;
-                if self.show_networks && wifi_turned_on {
-                    return self.show_networks(true);
+                if (self.page == QuickPage::Wifi && wifi_turned_on)
+                    || (self.page == QuickPage::Bluetooth && bluetooth_turned_on)
+                {
+                    return self.reload_page();
                 }
             }
             Message::NetworksRead(networks) => self.networks = networks,
             Message::Applied(result) => {
                 self.busy = false;
                 self.adjusting = false;
-                match result {
-                    Err(problem) => self.problem = Some(problem),
-                    Ok(()) => {
-                        self.picked = None;
-                        self.password.clear();
-                    }
+                if let Err(problem) = result {
+                    self.problem = Some(problem);
                 }
-                let networks = if self.show_networks {
-                    background(system::wifi_networks).map(Message::NetworksRead)
-                } else {
-                    Task::none()
-                };
+                let page = self.reload_page();
                 // A read started before the change would show the old state.
                 self.reading_status = false;
-                return Task::batch([self.read_status(), networks]);
+                return Task::batch([self.read_status(), page]);
             }
             Message::SetWifi(on) => {
                 if let Some(wifi) = self.status.wifi.as_mut() {
@@ -724,50 +798,134 @@ impl Shell {
                 let percent = self.brightness;
                 return self.apply(move || system::set_brightness(percent));
             }
-            Message::ShowNetworks(show) => return self.show_networks(show),
+            Message::OpenPage(page) => return self.open_page(page),
+            // As on Windows: choosing a network shows its Connect (or
+            // Disconnect) button; a password field appears when one is needed.
             Message::PickNetwork(name) => {
-                let Some(network) = self.networks.iter().find(|n| n.name == name).cloned() else {
-                    return Task::none();
-                };
-                if network.active || self.busy {
-                    return Task::none();
-                }
-                if network.security == Security::Enterprise {
-                    self.problem = Some(format!(
-                        "{name} needs a company login, which is not supported yet."
-                    ));
-                    return Task::none();
-                }
-                self.picked = Some(name);
-                self.password.clear();
-                if network.saved || network.security == Security::Open {
-                    return self.apply(move || system::connect_wifi(&network, None));
-                }
-                return operation::focus(PASSWORD_ID);
-            }
-            Message::Password(password) => self.password = password,
-            Message::Connect => {
-                let picked = self.picked.clone();
-                let network = self
-                    .networks
-                    .iter()
-                    .find(|n| Some(&n.name) == picked.as_ref())
-                    .cloned();
-                let Some(network) = network else {
-                    return Task::none();
-                };
                 if self.busy {
                     return Task::none();
                 }
-                let password = self.password.clone();
-                return self.apply(move || system::connect_wifi(&network, Some(&password)));
+                self.picked = (self.picked.as_ref() != Some(&name)).then_some(name);
+                self.password.clear();
+                self.wifi_problem = None;
+            }
+            Message::Password(password) => {
+                self.password = password;
+                self.wifi_problem = None;
+            }
+            Message::Connect => {
+                let network = self.picked_network().cloned();
+                let Some(network) = network else {
+                    return Task::none();
+                };
+                if self.busy || network.active {
+                    return Task::none();
+                }
+                if network.security == Security::Enterprise {
+                    self.wifi_problem =
+                        Some("This network needs a company login, which is not supported yet.".into());
+                    return Task::none();
+                }
+                let asks_password = needs_password(&network);
+                if asks_password && self.password.is_empty() {
+                    return operation::focus(PASSWORD_ID);
+                }
+                let password = asks_password.then(|| self.password.clone());
+                self.wifi_problem = None;
+                if !self.session {
+                    self.wifi_problem = Some("Preview: changes are not applied to this computer.".into());
+                    return Task::none();
+                }
+                self.busy = true;
+                return background(move || system::connect_wifi(&network, password.as_deref()))
+                    .map(Message::WifiJoined);
+            }
+            Message::WifiJoined(result) => {
+                self.busy = false;
+                match result {
+                    Ok(()) => {
+                        self.picked = None;
+                        self.password.clear();
+                    }
+                    Err(problem) => {
+                        let wrong = problem == system::WRONG_PASSWORD;
+                        // The network is no longer saved: show the field again.
+                        if let Some(network) = self.picked_network_mut() {
+                            if wrong || !network.saved {
+                                network.saved = false;
+                            }
+                        }
+                        self.password.clear();
+                        self.wifi_problem = Some(problem);
+                        self.reading_status = false;
+                        return Task::batch([self.read_status(), operation::focus(PASSWORD_ID)]);
+                    }
+                }
+                self.reading_status = false;
+                return Task::batch([self.read_status(), self.reload_page()]);
+            }
+            Message::WifiDisconnect(name) => {
+                self.picked = None;
+                return self.apply(move || system::disconnect_wifi(&name));
+            }
+            Message::WifiForget(name) => {
+                self.picked = None;
+                return self.apply(move || system::forget_wifi(&name));
+            }
+            Message::BluetoothRead(devices) => self.bluetooth_devices = devices,
+            Message::BluetoothScanned => {
+                self.bluetooth_scanning = false;
+                if self.page == QuickPage::Bluetooth {
+                    return background(system::bluetooth_devices).map(Message::BluetoothRead);
+                }
+            }
+            Message::PickDevice(address) => {
+                if !self.busy {
+                    self.picked_device = (self.picked_device.as_ref() != Some(&address)).then_some(address);
+                }
+            }
+            Message::BluetoothConnect(address) => {
+                let Some(device) = self
+                    .bluetooth_devices
+                    .iter()
+                    .find(|d| d.address == address)
+                    .cloned()
+                else {
+                    return Task::none();
+                };
+                return self.apply(move || system::bluetooth_connect(&device));
+            }
+            Message::BluetoothDisconnect(address) => {
+                return self.apply(move || system::bluetooth_disconnect(&address));
+            }
+            Message::BluetoothForget(address) => {
+                self.picked_device = None;
+                return self.apply(move || system::bluetooth_forget(&address));
+            }
+            Message::BluetoothMore => match std::process::Command::new("blueman-manager").spawn() {
+                Ok(_) => return self.open(Panel::None),
+                Err(problem) => self.problem = Some(format!("Could not open Bluetooth settings: {problem}")),
+            },
+            Message::SoundOutputsRead(outputs) => self.sound_outputs = outputs,
+            Message::SetSoundOutput(id) => {
+                for output in &mut self.sound_outputs {
+                    output.default = output.id == id;
+                }
+                return self.apply(move || system::set_sound_output(id));
+            }
+            Message::TypeAhead(text) => {
+                if self.panel != Panel::Start {
+                    return Task::none();
+                }
+                self.query.push_str(&text);
+                self.selected = 0;
+                return Task::batch([
+                    operation::focus(SEARCH_ID),
+                    operation::move_cursor_to_end(SEARCH_ID),
+                ]);
             }
             Message::WindowsChanged(windows) => self.windows = windows,
             Message::TaskbarClick(key) => return self.taskbar_click(&key),
-            Message::BluetoothDevices => match std::process::Command::new("blueman-manager").spawn() {
-                Ok(_) => return self.open(Panel::None),
-                Err(problem) => self.problem = Some(format!("Could not open Bluetooth devices: {problem}")),
-            },
             // The search field can only take focus once its surface exists.
             Message::SurfaceOpened(id) if self.panel_surface == Some(id) => return self.focus_search(),
             Message::SurfaceOpened(_) => {}
@@ -845,14 +1003,24 @@ impl Shell {
             iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
             // Not `keyboard::listen`: that skips keys a focused widget has
             // used, and the search field uses Escape to drop its focus.
-            iced::event::listen_with(|event, _status, _window| match event {
-                iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
-                    shortcut(&key, modifiers)
-                }
+            iced::event::listen_with(|event, status, _window| match event {
+                iced::Event::Keyboard(keyboard::Event::KeyPressed {
+                    key, modifiers, text, ..
+                }) => shortcut(&key, modifiers).or_else(|| {
+                    // Typing that no field took: the search field takes it.
+                    let plain = !(modifiers.control() || modifiers.alt() || modifiers.logo());
+                    let text = text.filter(|t| plain && !t.chars().any(char::is_control))?;
+                    (status == iced::event::Status::Ignored).then(|| Message::TypeAhead(text.to_string()))
+                }),
                 _ => None,
             }),
         ])
     }
+}
+
+/// True when joining `network` needs a password typed in.
+pub fn needs_password(network: &WifiNetwork) -> bool {
+    !network.saved && network.security == Security::Password
 }
 
 /// True when the compositor blurs what is behind the shell's glass

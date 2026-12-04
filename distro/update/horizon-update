@@ -62,6 +62,15 @@ apply_unpacked() {
         return 1
     fi
     version=$(cat "$dir/VERSION")
+    # An update only replaces HorizonOS's own programs and system settings.
+    # It never touches /home (documents, pictures, app settings) or other
+    # personal data; anything else in the file means it is not genuine.
+    local outside
+    outside=$(cd "$dir/files" && find . -mindepth 1 -maxdepth 1 ! -name usr ! -name etc -printf '%P\n')
+    if [ -n "$outside" ] || [ -n "$(cd "$dir/files" && find . -path '*..*' -print -quit)" ]; then
+        echo "This update file writes outside the system folders. Nothing was changed." >&2
+        return 1
+    fi
     echo "==> Installing HorizonOS $version"
     (cd "$dir/files" && find . -type f -printf '%P\n') | while read -r path; do
         local source="$dir/files/$path" target="/$path" mode=644

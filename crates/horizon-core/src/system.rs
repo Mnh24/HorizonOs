@@ -135,8 +135,20 @@ pub fn set_wifi(on: bool) -> Result<(), String> {
 
 /// Connects to `network`. A saved network reconnects with its stored
 /// password; a new one uses `password` and is saved for next time.
+/// What [`connect_wifi`] returns when the network did not accept the
+/// password. Quick settings shows it under the password field.
+pub const WRONG_PASSWORD: &str = "Wrong password. Try again.";
+
+/// Joins `network`. A network that did not accept its password is forgotten
+/// again, so the next attempt asks for the password instead of reusing the
+/// wrong one.
 pub fn connect_wifi(network: &WifiNetwork, password: Option<&str>) -> Result<(), String> {
     let name = network.name.as_str();
+    if let Some(password) = password {
+        if network.security == Security::Password && password.chars().count() < 8 {
+            return Err("Wi-Fi passwords have at least 8 characters.".into());
+        }
+    }
     let result = if network.saved {
         run_for(&["nmcli", "connection", "up", "id", name], CONNECT_TIME_LIMIT)
     } else if let Some(password) = password.filter(|p| !p.is_empty()) {
@@ -147,13 +159,200 @@ pub fn connect_wifi(network: &WifiNetwork, password: Option<&str>) -> Result<(),
     } else {
         run_for(&["nmcli", "device", "wifi", "connect", name], CONNECT_TIME_LIMIT)
     };
-    result.map(drop).map_err(|problem| {
-        if problem.contains("Secrets were required") || problem.contains("802-11-wireless-security") {
-            "Wrong password".to_string()
-        } else {
-            problem
+    let Err(problem) = result else {
+        return Ok(());
+    };
+    let wrong_password = is_wrong_password(&problem);
+    // nmcli keeps a profile for a new network even when joining fails, and
+    // a saved one with a changed password would fail again every time.
+    if !network.saved || wrong_password {
+        let _ = run(&["nmcli", "connection", "delete", "id", name]);
+    }
+    if wrong_password {
+        Err(WRONG_PASSWORD.into())
+    } else {
+        Err(problem)
+    }
+}
+
+fn is_wrong_password(problem: &str) -> bool {
+    ["Secrets were required", "802-11-wireless-security", "(7)", "psk"]
+        .iter()
+        .any(|sign| problem.contains(sign))
+}
+
+/// Leaves the network this computer is connected to (it stays saved).
+pub fn disconnect_wifi(name: &str) -> Result<(), String> {
+    run(&["nmcli", "connection", "down", "id", name]).map(drop)
+}
+
+/// Forgets a saved network and its password.
+pub fn forget_wifi(name: &str) -> Result<(), String> {
+    run(&["nmcli", "connection", "delete", "id", name]).map(drop)
+}
+
+/// A Bluetooth device this computer knows: paired before, or found by
+/// [`bluetooth_scan`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BluetoothDevice {
+    pub address: String,
+    pub name: String,
+    pub paired: bool,
+    pub connected: bool,
+}
+
+/// Known Bluetooth devices: connected first, then paired, then the others,
+/// each group by name. Unnamed devices that are not paired are left out:
+/// they are mostly other people's phones and beacons.
+pub fn bluetooth_devices() -> Vec<BluetoothDevice> {
+    let list = |filter: Option<&str>| {
+        let mut command = vec!["bluetoothctl", "devices"];
+        command.extend(filter);
+        run(&command)
+            .map(|text| parse_bluetooth_list(&text))
+            .unwrap_or_default()
+    };
+    let paired: Vec<String> = list(Some("Paired")).into_iter().map(|(a, _)| a).collect();
+    let connected: Vec<String> = list(Some("Connected")).into_iter().map(|(a, _)| a).collect();
+    merge_bluetooth(list(None), &paired, &connected)
+}
+
+fn merge_bluetooth(
+    all: Vec<(String, String)>,
+    paired: &[String],
+    connected: &[String],
+) -> Vec<BluetoothDevice> {
+    let mut devices: Vec<BluetoothDevice> = all
+        .into_iter()
+        .map(|(address, name)| BluetoothDevice {
+            paired: paired.contains(&address),
+            connected: connected.contains(&address),
+            address,
+            name,
+        })
+        .filter(|d| d.paired || d.name.replace('-', ":") != d.address)
+        .collect();
+    devices.sort_by(|a, b| {
+        (!a.connected, !a.paired, a.name.to_lowercase()).cmp(&(
+            !b.connected,
+            !b.paired,
+            b.name.to_lowercase(),
+        ))
+    });
+    devices
+}
+
+/// Lines such as `Device 00:11:22:33:44:55 Headphones` as (address, name).
+fn parse_bluetooth_list(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|line| {
+            let rest = line.trim().strip_prefix("Device ")?;
+            let (address, name) = rest.split_once(' ').unwrap_or((rest, rest));
+            Some((address.to_string(), name.trim().to_string()))
+        })
+        .collect()
+}
+
+/// Looks for nearby devices for about ten seconds; read them afterwards with
+/// [`bluetooth_devices`].
+pub fn bluetooth_scan() -> Result<(), String> {
+    run_for(
+        &["bluetoothctl", "--timeout", "10", "scan", "on"],
+        Duration::from_secs(15),
+    )
+    .map(drop)
+}
+
+/// Pairs with the device if needed, then connects to it.
+pub fn bluetooth_connect(device: &BluetoothDevice) -> Result<(), String> {
+    let address = device.address.as_str();
+    if !device.paired {
+        let text = run_for(
+            &["bluetoothctl", "--agent", "NoInputNoOutput", "pair", address],
+            Duration::from_secs(30),
+        )?;
+        if !text.contains("Pairing successful") && !text.contains("AlreadyExists") {
+            return Err(format!(
+                "Could not pair with {}. Put it in pairing mode and try again.",
+                device.name
+            ));
         }
-    })
+        let _ = run(&["bluetoothctl", "trust", address]);
+    }
+    let text = run_for(&["bluetoothctl", "connect", address], Duration::from_secs(20))?;
+    if text.contains("Connection successful") {
+        Ok(())
+    } else {
+        Err(format!(
+            "Could not connect to {}. Is it switched on and nearby?",
+            device.name
+        ))
+    }
+}
+
+pub fn bluetooth_disconnect(address: &str) -> Result<(), String> {
+    run(&["bluetoothctl", "disconnect", address]).map(drop)
+}
+
+/// Removes the pairing; the device has to be paired again to be used.
+pub fn bluetooth_forget(address: &str) -> Result<(), String> {
+    run(&["bluetoothctl", "remove", address]).map(drop)
+}
+
+/// A place sound can play: speakers, headphones, a screen over HDMI.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SoundOutput {
+    /// PipeWire's id, for [`set_sound_output`].
+    pub id: u32,
+    pub name: String,
+    /// Sound plays here now.
+    pub default: bool,
+}
+
+pub fn sound_outputs() -> Vec<SoundOutput> {
+    run(&["wpctl", "status"])
+        .map(|text| parse_sinks(&text))
+        .unwrap_or_default()
+}
+
+pub fn set_sound_output(id: u32) -> Result<(), String> {
+    run(&["wpctl", "set-default", &id.to_string()]).map(drop)
+}
+
+/// The "Sinks:" list of the "Audio" part of `wpctl status`, whose lines look
+/// like ` │  *   48. Built-in Audio Analog Stereo   [vol: 0.40]`.
+fn parse_sinks(text: &str) -> Vec<SoundOutput> {
+    let mut outputs = Vec::new();
+    let mut in_audio = false;
+    let mut in_sinks = false;
+    for line in text.lines() {
+        let clean = line.trim_start_matches(|c: char| c.is_whitespace() || "│├└─".contains(c));
+        if !line.starts_with(|c: char| c.is_whitespace() || "│├└".contains(c)) {
+            in_audio = line.trim() == "Audio";
+            in_sinks = false;
+            continue;
+        }
+        if line.contains("├─") || line.contains("└─") {
+            in_sinks = in_audio && clean.trim() == "Sinks:";
+            continue;
+        }
+        if !in_sinks {
+            continue;
+        }
+        let (default, rest) = match clean.trim().strip_prefix('*') {
+            Some(rest) => (true, rest.trim()),
+            None => (false, clean.trim()),
+        };
+        let Some((id, name)) = rest.split_once(". ") else {
+            continue;
+        };
+        let Ok(id) = id.trim().parse() else {
+            continue;
+        };
+        let name = name.split(" [vol:").next().unwrap_or(name).trim().to_string();
+        outputs.push(SoundOutput { id, name, default });
+    }
+    outputs
 }
 
 pub fn set_volume(level: f32) -> Result<(), String> {
@@ -384,6 +583,50 @@ fn battery(dir: &Path) -> Option<Battery> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_sound_outputs() {
+        let text = "PipeWire 'pipewire-0' [1.2.7]\n \u{2514}\u{2500} Clients:\n        33. WirePlumber\n\nAudio\n \u{251c}\u{2500} Devices:\n \u{2502}      45. Built-in Audio                      [alsa]\n \u{2502}\n \u{251c}\u{2500} Sinks:\n \u{2502}  *   48. Built-in Audio Analog Stereo        [vol: 0.40]\n \u{2502}      52. HDMI / DisplayPort 1 Output         [vol: 1.00 MUTED]\n \u{2502}\n \u{251c}\u{2500} Sources:\n \u{2502}  *   49. Built-in Audio Analog Stereo        [vol: 1.00]\n\nVideo\n \u{251c}\u{2500} Sinks:\n \u{2502}      70. Not audio\n";
+        let outputs = parse_sinks(text);
+        assert_eq!(
+            outputs,
+            vec![
+                SoundOutput {
+                    id: 48,
+                    name: "Built-in Audio Analog Stereo".into(),
+                    default: true
+                },
+                SoundOutput {
+                    id: 52,
+                    name: "HDMI / DisplayPort 1 Output".into(),
+                    default: false
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn bluetooth_lists_sort_and_hide_unnamed_strangers() {
+        let all = parse_bluetooth_list(
+            "Device AA:AA:AA:AA:AA:01 Zebra Speaker\nDevice AA:AA:AA:AA:AA:02 AA-AA-AA-AA-AA-02\nDevice AA:AA:AA:AA:AA:03 Mouse\nDevice AA:AA:AA:AA:AA:04 Headphones\n",
+        );
+        let devices = merge_bluetooth(
+            all,
+            &["AA:AA:AA:AA:AA:03".into(), "AA:AA:AA:AA:AA:04".into()],
+            &["AA:AA:AA:AA:AA:04".into()],
+        );
+        let names: Vec<_> = devices.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["Headphones", "Mouse", "Zebra Speaker"]);
+        assert!(devices[0].connected && devices[0].paired);
+    }
+
+    #[test]
+    fn wrong_passwords_are_recognised() {
+        assert!(is_wrong_password(
+            "Error: Connection activation failed: (7) Secrets were required, but not provided."
+        ));
+        assert!(!is_wrong_password("Error: No network with SSID 'x' found."));
+    }
+
     use super::*;
 
     #[test]

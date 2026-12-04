@@ -74,7 +74,8 @@ icon!(
     r#"<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>"#
 );
 icon!(CHEVRON_RIGHT, r#"<path d="M9 6l6 6-6 6"/>"#);
-icon!(CHEVRON_DOWN, r#"<path d="M6 9l6 6 6-6"/>"#);
+icon!(CHEVRON_LEFT, r#"<path d="M15 6l-6 6 6 6"/>"#);
+icon!(CHECK, r#"<path d="M5 12.5l4.5 4.5L19 7.5"/>"#);
 
 /// An icon of `size` logical pixels, tinted with `color`.
 pub fn icon<'a>(source: &'static str, size: f32, color: Color) -> Svg<'a> {
