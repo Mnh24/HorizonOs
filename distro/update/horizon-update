@@ -12,8 +12,10 @@
 
 set -euo pipefail
 
-releases=https://github.com/Mnh24/HorizonOs/releases
-api=https://api.github.com/repos/Mnh24/HorizonOs
+# Finished images and update files are published to this public repository
+# (the source code repository is private).
+releases=https://github.com/Mnh24/horizonos-releases/releases
+api=https://api.github.com/repos/Mnh24/horizonos-releases
 bundle_name=horizonos-update-x86_64.tar.gz
 version_file=/usr/share/horizon/version
 

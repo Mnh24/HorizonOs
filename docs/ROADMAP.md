@@ -74,7 +74,7 @@ Goal: a bootable USB image that installs HorizonOS.
 - [x] Tested in emulated BIOS and UEFI PCs with 2 GB: live start, install, start from disk, Shut down, a Windows program through Wine
 - [ ] Test on real hardware
 - [ ] Graphical installer with language and keyboard choice; install next to Windows
-- [ ] Packages for the Horizon programs, so updates reach installed systems
+- [x] HorizonOS Update: installed systems update from the public download repository, or from a downloaded update file
 - [ ] Boot only the services a desktop needs; preload login files in disk order
 - [ ] First-run welcome
 - [ ] Settings app: appearance (theme and accent colour), displays, network, sound, power, users
@@ -88,8 +88,10 @@ frosted glass. Details in [COMPOSITOR.md](COMPOSITOR.md).
 - [x] Stage 1: `horizon-comp` on Smithay: app windows, the shell's layer surfaces, keyboard and mouse, `Win`, `Alt+Tab`, `Alt+F4`
 - [x] Stage 1: frosted glass behind the shell's panels (dual Kawase blur, OpenGL ES 2.0)
 - [x] Stage 1: runs in a window (development) and off screen with screenshots (tests)
-- [ ] Stage 2: runs directly on PC hardware (DRM/KMS, libinput, seat management), mouse cursor, several screens
-- [ ] Stage 2: taskbar window list (`wlr-foreign-toplevel-management`), screenshots for other programs (`wlr-screencopy`), Xwayland
+- [x] Stage 2: runs directly on PC hardware (DRM/KMS, libinput, seat management), mouse cursor, several screens
+- [x] Stage 2: taskbar window list (`wlr-foreign-toplevel-management`)
+- [ ] Stage 2: screenshots for other programs (`wlr-screencopy`), Xwayland
+- [x] Touchpad: tap to click, natural scrolling, three- and four-finger swipes, pinch for apps
 - [ ] Stage 3: glass window title bars with minimise, maximise and close; dragging, resizing, snapping
 - [ ] Stage 3: only redraw what changed; animations; replace labwc in the image
 - [ ] Workspaces and an overview
@@ -117,6 +119,22 @@ reference picture of frosted Windows panels. Details in
 - [ ] Text editor
 - [ ] Software (install and update apps, system updates)
 - [ ] Launcher searches files, settings and actions, not only apps
+
+## M6: Windows-style apps and features
+
+Chosen by the project owner, in this order. Each is a light Rust program
+(iced, software rendering, glass style) unless noted.
+
+1. [ ] Public download repository (`Mnh24/horizonos-releases`) for images and updates
+2. [ ] Lock screen (`Win+L`), Sleep and Sign out in the Start menu; graphical sign-in screen
+3. [ ] Notifications: pop-ups and a notification centre with Do not disturb
+4. [ ] Settings app: display, Wi-Fi, Bluetooth, sound, theme and accent, wallpaper, users, updates, default apps
+5. [ ] Task View (`Win+Tab`, three fingers up), `Alt+Tab` with previews, virtual desktops
+6. [ ] Desktop icons, desktop right-click menu, wallpaper choice
+7. [ ] Clipboard history (`Win+V`), emoji picker (`Win+.`), snipping tool (`Win+Shift+S`)
+8. [ ] File Explorer: Quick access, This PC, drives, search, copy and move progress
+9. [ ] App Store: search, install and remove apps from Arch and Flathub
+10. [ ] Disk manager, complete rather than minimal: partitions (create, delete, resize, move, format, label, flags), mount options, disk health (SMART), speed test, disk images (create, restore, write to USB), secure erase
 
 ## Performance on hard drives
 

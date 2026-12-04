@@ -22,8 +22,9 @@ the computer ("live" mode). From there you can install it to the disk.
 
 ## 1. Get the image
 
-**Download it.** On the project's GitHub page open **Releases**, open the
-newest version, and download `horizonos-<date>-x86_64.iso` (about 1.8 GB)
+**Download it** from the download page,
+<https://github.com/Mnh24/horizonos-releases/releases>: open the newest
+version, and download `horizonos-<date>-x86_64.iso` (about 1.8 GB)
 and `SHA256SUMS` under *Assets*. Test builds of every change are under
 **Actions → Install image** (newest green run → *Artifacts*).
 
@@ -119,8 +120,8 @@ update the apps (Firefox, LibreOffice, ...) and the Linux system too. Restart
 when it asks.
 
 **Without internet on the computer:** on any computer, download
-`horizonos-update-x86_64.tar.gz` from the newest release on the **Releases**
-page, copy it to the HorizonOS computer (for example on a USB stick), and in
+`horizonos-update-x86_64.tar.gz` from the newest release on the download
+page (<https://github.com/Mnh24/horizonos-releases/releases>), copy it to the HorizonOS computer (for example on a USB stick), and in
 *Foot* run:
 
 ```sh

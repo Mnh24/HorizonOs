@@ -29,6 +29,8 @@ jobs:
     env:
       # xz keeps the image under GitHub's 2 GiB limit for release files.
       HORIZON_ISO_COMPRESSION: xz
+      # Set when the public download repository is configured (see below).
+      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
     steps:
       - name: Install build tools
         run: pacman -Syu --noconfirm archiso rust gcc pkgconf libxkbcommon git libinput seatd mesa wayland systemd-libs
@@ -67,6 +69,24 @@ jobs:
             out/SHA256SUMS
           tag_name: ${{ inputs.version || github.ref_name }}
           target_commitish: ${{ github.sha }}
+          name: HorizonOS ${{ inputs.version || github.ref_name }}
+          body_path: distro/RELEASE_NOTES.md
+          fail_on_unmatched_files: true
+      # The source repository is private, so computers cannot download from
+      # it. The same files are published to the public download repository,
+      # where HorizonOS Update looks for them. Needs the RELEASES_TOKEN
+      # secret: a GitHub token allowed to write to that repository.
+      - name: Publish to the public download repository
+        if: env.RELEASES_TOKEN != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: Mnh24/horizonos-releases
+          token: ${{ secrets.RELEASES_TOKEN }}
+          files: |
+            out/*.iso
+            out/horizonos-update-x86_64.tar.gz
+            out/SHA256SUMS
+          tag_name: ${{ inputs.version || github.ref_name }}
           name: HorizonOS ${{ inputs.version || github.ref_name }}
           body_path: distro/RELEASE_NOTES.md
           fail_on_unmatched_files: true
