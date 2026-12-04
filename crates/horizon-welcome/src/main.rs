@@ -73,7 +73,7 @@ struct Step {
 const INSTALL: Step = Step {
     name: "Install HorizonOS",
     summary: "Put HorizonOS on this computer's disk.",
-    command: &["foot", "--title", "Install HorizonOS", "horizon-install-window"],
+    command: &["horizon-installer"],
 };
 
 const GAMING: Step = Step {

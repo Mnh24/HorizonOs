@@ -9,6 +9,14 @@
 # For automated installs, answer the questions through the environment:
 #   HORIZON_DISK=/dev/sda HORIZON_USER=name HORIZON_PASSWORD=secret
 #   HORIZON_HOSTNAME=pc HORIZON_AUTOLOGIN=yes HORIZON_CONFIRM=ERASE
+#
+# The installer window (horizon-installer) installs next to other systems
+# instead of erasing the whole disk, with one of:
+#   HORIZON_PARTITION=/dev/sda3      format this partition and install there
+#   HORIZON_FREE_START=bytes HORIZON_FREE_END=bytes
+#                                    make partitions in this unallocated space
+# An EFI system partition already on the disk (Windows has one) is kept and
+# shared; the start menu then offers Windows too.
 
 set -euo pipefail
 
@@ -73,8 +81,22 @@ fi
 [ "$(lsblk -dno TYPE "$disk")" = disk ] || die "$disk is not a whole disk"
 [ "$(basename "$disk")" != "$live_disk" ] || die "$disk is the disk the live image is running from"
 
-disk_bytes=$(lsblk -bdno SIZE "$disk")
-[ "$disk_bytes" -ge $((12 * 1024 * 1024 * 1024)) ] || die "$disk is too small; at least 12 GB is needed"
+partition=${HORIZON_PARTITION:-}
+free_start=${HORIZON_FREE_START:-}
+free_end=${HORIZON_FREE_END:-}
+if [ -n "$partition" ]; then
+    mode=partition
+    [ "$(lsblk -no PKNAME "$partition" 2>/dev/null | head -n1)" = "$(basename "$disk")" ] ||
+        die "$partition is not on $disk"
+    space_bytes=$(lsblk -bdno SIZE "$partition")
+elif [ -n "$free_start" ] && [ -n "$free_end" ]; then
+    mode=free
+    space_bytes=$((free_end - free_start + 1))
+else
+    mode=disk
+    space_bytes=$(lsblk -bdno SIZE "$disk")
+fi
+[ "$space_bytes" -ge $((12 * 1024 * 1024 * 1024)) ] || die "there is not enough space; at least 12 GB is needed"
 
 user=${HORIZON_USER:-}
 while ! [[ "$user" =~ ^[a-z][a-z0-9_-]{0,30}$ ]] || [ "$user" = root ] || [ "$user" = live ]; do
@@ -82,6 +104,12 @@ while ! [[ "$user" =~ ^[a-z][a-z0-9_-]{0,30}$ ]] || [ "$user" = root ] || [ "$us
 done
 
 password=${HORIZON_PASSWORD:-}
+# The installer window passes the password in a file only root can read,
+# so it never appears in the list of running programs.
+if [ -z "$password" ] && [ -n "${HORIZON_PASSWORD_FILE:-}" ]; then
+    password=$(cat "$HORIZON_PASSWORD_FILE")
+    rm -f "$HORIZON_PASSWORD_FILE"
+fi
 while [ -z "$password" ]; do
     read -r -s -p "Password for $user: " password
     echo
@@ -107,8 +135,14 @@ fi
 case "${autologin,,}" in n | no) autologin=no ;; *) autologin=yes ;; esac
 
 echo
-echo "This will ERASE EVERYTHING on:"
-lsblk -o NAME,SIZE,FSTYPE,LABEL,MODEL "$disk"
+case "$mode" in
+    disk)
+        echo "This will ERASE EVERYTHING on:"
+        lsblk -o NAME,SIZE,FSTYPE,LABEL,MODEL "$disk"
+        ;;
+    partition) echo "This will ERASE $partition ($(lsblk -dno SIZE "$partition")). Other partitions are kept." ;;
+    free) echo "HorizonOS goes in the unallocated space on $disk. Other partitions are kept." ;;
+esac
 echo
 confirm=${HORIZON_CONFIRM:-}
 if [ -z "$confirm" ]; then
@@ -124,39 +158,110 @@ else
     firmware=bios
 fi
 
-step "Preparing $disk ($firmware)"
-# Stop using anything on the disk before erasing it.
-for part in $(lsblk -lno PATH "$disk" | tail -n +2); do
-    swapoff "$part" 2>/dev/null || true
-    umount "$part" 2>/dev/null || true
-done
-wipefs --all --quiet "$disk"
+# The partition with these flags, if the disk has one ("esp", "bios_grub").
+flagged() {
+    parted -s -m "$disk" print 2>/dev/null | awk -F: -v flag="$1" '$7 ~ flag { print $1; exit }'
+}
+part_path() { # part_path NUMBER
+    case "$disk" in
+        *[0-9]) echo "${disk}p$1" ;;
+        *) echo "$disk$1" ;;
+    esac
+}
+numbers() { parted -s -m "$disk" print 2>/dev/null | awk -F: '$1 ~ /^[0-9]+$/ { print $1 }'; }
+# Makes a partition from START to END (bytes) and prints its number.
+make_part() { # make_part START END TYPE
+    local before after n
+    before=$(numbers)
+    parted -s -a optimal "$disk" unit B mkpart primary "$3" "$1" "$2" >/dev/null
+    partprobe "$disk" 2>/dev/null || true
+    udevadm settle
+    after=$(numbers)
+    for n in $after; do
+        grep -qx "$n" <<<"$before" || { echo "$n"; return; }
+    done
+    die "the new partition did not appear on $disk"
+}
 
-if [ "$firmware" = uefi ]; then
-    sfdisk --quiet --wipe always --wipe-partitions always "$disk" <<PARTS
+step "Preparing $disk ($firmware)"
+new_esp=no
+esp=""
+case "$mode" in
+disk)
+    # Stop using anything on the disk before erasing it.
+    for part in $(lsblk -lno PATH "$disk" | tail -n +2); do
+        swapoff "$part" 2>/dev/null || true
+        umount "$part" 2>/dev/null || true
+    done
+    wipefs --all --quiet "$disk"
+    if [ "$firmware" = uefi ]; then
+        sfdisk --quiet --wipe always --wipe-partitions always "$disk" <<PARTS
 label: gpt
 size=512MiB, type=uefi
 type=linux
 PARTS
-else
-    sfdisk --quiet --wipe always --wipe-partitions always "$disk" <<PARTS
+    else
+        sfdisk --quiet --wipe always --wipe-partitions always "$disk" <<PARTS
 label: dos
 type=linux, bootable
 PARTS
-fi
-partprobe "$disk" 2>/dev/null || true
-udevadm settle
-
-# Partitions are sda1 on some disks and nvme0n1p1 on others; ask the kernel.
-mapfile -t parts < <(lsblk -lno PATH,TYPE "$disk" | awk '$2 == "part" { print $1 }')
-if [ "$firmware" = uefi ]; then
-    [ "${#parts[@]}" -eq 2 ] || die "could not find the new partitions on $disk"
-    esp=${parts[0]}
-    root=${parts[1]}
+    fi
+    partprobe "$disk" 2>/dev/null || true
+    udevadm settle
+    # Partitions are sda1 on some disks and nvme0n1p1 on others; ask the kernel.
+    mapfile -t parts < <(lsblk -lno PATH,TYPE "$disk" | awk '$2 == "part" { print $1 }')
+    if [ "$firmware" = uefi ]; then
+        [ "${#parts[@]}" -eq 2 ] || die "could not find the new partitions on $disk"
+        esp=${parts[0]}
+        root=${parts[1]}
+        new_esp=yes
+    else
+        [ "${#parts[@]}" -eq 1 ] || die "could not find the new partition on $disk"
+        root=${parts[0]}
+    fi
+    ;;
+partition)
+    swapoff "$partition" 2>/dev/null || true
+    umount "$partition" 2>/dev/null || true
+    root=$partition
+    if [ "$firmware" = uefi ]; then
+        n=$(flagged esp)
+        [ -n "$n" ] || die "$disk has no EFI system partition; install in unallocated space instead"
+        esp=$(part_path "$n")
+    fi
+    ;;
+free)
+    mib=$((1024 * 1024))
+    start=$(((free_start + mib - 1) / mib * mib))
+    end=$(((free_end + 1) / mib * mib - 1))
+    table=$(parted -s -m "$disk" print | awk -F: 'NR == 2 { print $6 }')
+    if [ "$firmware" = uefi ]; then
+        n=$(flagged esp)
+        if [ -z "$n" ]; then
+            n=$(make_part "$start" $((start + 512 * mib - 1)) fat32)
+            [ -n "$n" ] || die "could not make the EFI system partition"
+            parted -s "$disk" set "$n" esp on
+            start=$((start + 512 * mib))
+            new_esp=yes
+        fi
+        esp=$(part_path "$n")
+    elif [ "$table" = gpt ] && [ -z "$(flagged bios_grub)" ]; then
+        n=$(make_part "$start" $((start + mib - 1)) ext2)
+        [ -n "$n" ] || die "could not make the BIOS boot partition"
+        parted -s "$disk" set "$n" bios_grub on
+        start=$((start + mib))
+    fi
+    n=$(make_part "$start" "$end" ext4)
+    [ -n "$n" ] || die "could not make the HorizonOS partition"
+    root=$(part_path "$n")
+    if [ "$firmware" = bios ] && [ "$table" = msdos ]; then
+        parted -s "$disk" set "$n" boot on
+    fi
+    ;;
+esac
+[ -b "$root" ] || die "could not find the partition for HorizonOS"
+if [ "$new_esp" = yes ]; then
     mkfs.fat -F 32 -n HORIZONEFI "$esp" >/dev/null
-else
-    [ "${#parts[@]}" -eq 1 ] || die "could not find the new partition on $disk"
-    root=${parts[0]}
 fi
 mkfs.ext4 -q -F -L horizon "$root"
 
@@ -166,6 +271,7 @@ if [ "$firmware" = uefi ]; then
     mkdir -p "$target/boot/efi"
     mount "$esp" "$target/boot/efi"
 fi
+echo "HorizonOS goes on $root${esp:+ (start-up files on $esp)}"
 
 # ---- Copy ------------------------------------------------------------------
 
@@ -192,7 +298,7 @@ step "Setting up the installed system"
 rm -f "$target/etc/systemd/system/getty@tty1.service.d/autologin.conf"
 rm -f "$target/etc/sudoers.d/live"
 rm -f "$target/usr/lib/sysusers.d/horizon-live.conf" "$target/usr/lib/tmpfiles.d/horizon-live.conf"
-rm -f "$target/usr/share/applications/horizon-install.desktop" "$target/usr/local/bin/horizon-install-window"
+rm -f "$target/usr/share/applications/horizon-install.desktop" "$target/usr/local/bin/horizon-install-window" "$target/usr/bin/horizon-installer"
 rm -f "$target/etc/systemd/system/pacman-init.service" \
     "$target/etc/systemd/system/etc-pacman.d-gnupg.mount" \
     "$target/etc/systemd/system/multi-user.target.wants/pacman-init.service"
@@ -231,8 +337,11 @@ PRESET
 
 cat >"$target/etc/default/grub.horizon" <<'GRUB'
 GRUB_DEFAULT=0
-GRUB_TIMEOUT=2
+GRUB_TIMEOUT=5
+GRUB_TIMEOUT_STYLE=menu
 GRUB_DISTRIBUTOR="HorizonOS"
+# Lists other systems on the computer (Windows) in the start menu.
+GRUB_DISABLE_OS_PROBER=false
 GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3"
 GRUB_CMDLINE_LINUX=""
 GRUB_DISABLE_RECOVERY=true
@@ -253,6 +362,7 @@ chmod 440 "$target/etc/sudoers.d/wheel"
 
 # The rest runs inside the new system.
 HORIZON_NEW_USER=$user HORIZON_NEW_PASSWORD=$password HORIZON_FIRMWARE=$firmware HORIZON_TARGET_DISK=$disk \
+    HORIZON_NEW_ESP=$new_esp \
     arch-chroot "$target" /bin/bash -euo pipefail <<'INSIDE'
 systemd-machine-id-setup >/dev/null
 
@@ -269,12 +379,26 @@ install -Dm644 "/usr/lib/modules/$kernel/vmlinuz" /boot/vmlinuz-linux
 mkinitcpio -P
 
 if [ "$HORIZON_FIRMWARE" = uefi ]; then
-    # --removable also installs to the standard fallback path, so the system
-    # starts even on firmware that forgets its boot entries.
-    grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=HorizonOS --removable --recheck
+    # A boot entry in the computer's firmware, put first, so the computer
+    # starts HorizonOS's menu (which also offers Windows) instead of going
+    # straight to Windows.
+    grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=HorizonOS --recheck
+    entry=$(efibootmgr | awk '/ HorizonOS/ { sub(/^Boot/, "", $1); sub(/\*$/, "", $1); print $1; exit }')
+    if [ -n "$entry" ]; then
+        order=$(efibootmgr | awk '/^BootOrder:/ { print $2 }')
+        rest=$(tr ',' '\n' <<<"$order" | grep -vx "$entry" | paste -sd, -)
+        efibootmgr --bootorder "$entry${rest:+,$rest}" >/dev/null || true
+    fi
+    # On a new EFI partition, also the standard fallback path, for firmware
+    # that forgets its boot entries. (Not on a shared one: Windows' own
+    # fallback file is there.)
+    if [ "$HORIZON_NEW_ESP" = yes ]; then
+        grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=HorizonOS --removable --recheck
+    fi
 else
     grub-install --target=i386-pc --recheck "$HORIZON_TARGET_DISK"
 fi
+# os-prober finds Windows by looking inside the other partitions.
 grub-mkconfig -o /boot/grub/grub.cfg
 INSIDE
 
@@ -284,5 +408,5 @@ umount -R "$target"
 trap - EXIT
 
 echo
-echo "HorizonOS is installed on $disk."
+echo "HorizonOS is installed on $root."
 echo "Shut down, remove the install USB stick or disc, and start the computer."

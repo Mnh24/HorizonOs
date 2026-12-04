@@ -1,0 +1,10 @@
+[package]
+name = "horizon-installer"
+description = "Install HorizonOS: a window like Windows Setup, with partitions."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+horizon-core.workspace = true
+horizon-ui.workspace = true
+iced.workspace = true

@@ -2,8 +2,8 @@ HorizonOS is a simple, Windows-style desktop for PCs and laptops, built on
 Linux, with the desktop written in Rust. It is tuned to stay quick on PCs with
 2 GB of memory and a hard drive.
 
-**This is an early version.** Try it in a virtual machine first. Installing it
-on a PC erases the whole disk you choose.
+**This is an early version.** Try it in a virtual machine first. The installer
+can put HorizonOS next to Windows; back up your files before installing.
 
 ## Download
 
@@ -19,7 +19,7 @@ on a PC erases the whole disk you choose.
 ## How to install
 
 The full guide, with pictures, is
-[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.2.2/docs/INSTALL.md).
+[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.2.3/docs/INSTALL.md).
 
 **Virtual machine (VirtualBox)**
 
@@ -27,23 +27,27 @@ The full guide, with pictures, is
    downloaded file; 2048 MB memory or more, 2 processors, a new 20 GB disk.
    In *Settings > System*, tick **Enable EFI**.
 2. Start it. The desktop appears with the Welcome window.
-3. In Welcome (or the Start menu), choose **Install HorizonOS** and answer
-   the questions. Type `ERASE` to confirm.
-4. When it says "HorizonOS is installed", open the Start menu, press
-   **Shut down**, remove the ISO (*Devices > Optical drives*), and start
-   the machine again.
+3. In Welcome (or the Start menu), choose **Install HorizonOS**. Choose the
+   disk or the unallocated space, make your account, and press **Install**.
+4. When it says "HorizonOS is installed", remove the ISO
+   (*Devices > Optical drives*) and press **Restart now**.
 
 **Real PC**
 
-1. Back up your files. Installing erases the disk you choose, including
-   Windows.
+1. Back up your files. To keep Windows, first make room for HorizonOS
+   (at least 12 GB, 30 GB or more is better): in Windows open *Disk
+   Management*, right-click the C: partition, **Shrink Volume**. Or delete a
+   partition you do not need in the installer.
 2. Write the ISO to a USB stick of 4 GB or more with
    [Rufus](https://rufus.ie) (choose *DD image* mode if asked) or
    [balenaEtcher](https://etcher.balena.io).
 3. Plug it in, switch the PC on and press the boot-menu key (often `F12`,
    `F9`, `F11` or `Esc`), and choose the USB stick. Turn **Secure Boot** off
    in the firmware settings if the stick does not appear.
-4. Continue from step 2 of the virtual machine steps.
+4. Continue from step 2 of the virtual machine steps. In the installer,
+   click the **Unallocated space** and press **Next**: Windows is kept.
+5. From then on, when the PC starts, a menu lets you choose **HorizonOS**
+   or **Windows Boot Manager**.
 
 ## Updating a computer that runs HorizonOS
 
@@ -69,6 +73,19 @@ now**. A downloaded update file in *Downloads* is listed in the same window.
 New features in 0.2.x need a few Arch packages (swaylock, mako, flatpak,
 GParted, GNOME Disks). The update installs them when the computer is online;
 if it was offline, run HorizonOS Update again later.
+
+## New in 0.2.3
+
+- **New installer window, like Windows Setup.** It lists every disk with its
+  partitions and unallocated space, and has **Delete**, **New** (size and
+  file system), **Format** and **Delete all** buttons. Install HorizonOS in
+  unallocated space or on a partition, and the other partitions, Windows
+  too, are kept. Then make your account and watch a progress bar.
+- **Start-up menu with Windows.** When HorizonOS is installed next to
+  Windows, the computer now starts a menu (for 5 seconds) offering
+  HorizonOS and Windows, instead of going straight to Windows: HorizonOS
+  registers itself in the computer's firmware, puts itself first, and finds
+  Windows on the disk.
 
 ## New in 0.2.2
 

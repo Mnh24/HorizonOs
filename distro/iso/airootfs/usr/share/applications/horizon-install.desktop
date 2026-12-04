@@ -2,6 +2,6 @@
 Type=Application
 Name=Install HorizonOS
 Comment=Install HorizonOS on this computer's disk
-Exec=foot --title "Install HorizonOS" horizon-install-window
+Exec=horizon-installer
 Icon=system-software-install
 Keywords=install;setup;

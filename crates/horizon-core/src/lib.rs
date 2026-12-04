@@ -12,6 +12,7 @@ pub mod catalog;
 pub mod clipboard;
 pub mod config;
 pub mod desktop;
+pub mod disks;
 pub mod settings;
 pub mod store;
 pub mod system;

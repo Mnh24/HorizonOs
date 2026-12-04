@@ -8,8 +8,8 @@ the computer ("live" mode). From there you can install it to the disk.
 > and a hard disk, with both kinds of start-up (BIOS and UEFI): live desktop,
 > install, and start from the installed disk. It has **not** been tested on
 > real hardware yet. Try it in a virtual machine first. On a
-> real PC, the installer erases the whole disk you choose: back up anything
-> you need.
+> real PC, back up anything you need: the installer can keep Windows, but a
+> partition you delete or install on is erased.
 
 ## What you need
 
@@ -54,8 +54,14 @@ Windows, macOS and Linux. Other virtual machine programs work the same way.
 
 ## 2b. Install on a real PC
 
-1. **Back up your files.** Installing erases the disk you install on,
-   including Windows and everything else on it.
+1. **Back up your files.**
+   - **To keep Windows** (choose at start-up between Windows and HorizonOS),
+     make room first: in Windows, open *Disk Management* (right-click the
+     Start button), right-click the **C:** partition, choose **Shrink
+     Volume** and shrink it by 30 000 MB or more (12 000 MB at least). This
+     leaves *Unallocated* space for HorizonOS.
+   - To use the whole disk, nothing to prepare: the installer can delete
+     the old partitions.
 2. **Write the image to a USB stick** (this erases the stick):
    - Windows: [Rufus](https://rufus.ie). Select the stick and the `.iso`,
      press **Start**, and choose **DD image mode** if asked.
@@ -76,24 +82,49 @@ Windows, macOS and Linux. Other virtual machine programs work the same way.
 You can use the live desktop first to check that your screen, keyboard and
 network work.
 
-1. Open the Start menu and choose **Install HorizonOS**.
-2. Answer the questions:
+1. In the Welcome window or the Start menu, choose **Install HorizonOS**,
+   then **Next**.
+2. **Where do you want to install HorizonOS?** The window lists each disk
+   with its partitions and *Unallocated space*, like Windows Setup:
+   - **Next to Windows:** click the **Unallocated space** (made by *Shrink
+     Volume*, see above) and press **Next**. Windows' partitions are kept.
+   - **On a partition you do not need:** click it and press **Next**; it is
+     erased. Or click it, press **Delete**, then choose the unallocated
+     space.
+   - **Whole disk:** click the disk, press **Delete all**, then choose the
+     unallocated space.
+   - **New** makes a partition in unallocated space (size in GB; ext4, NTFS
+     or FAT32) and **Format** erases one, for example for a data partition.
+     You do not need them to install.
+   - Every Delete, New and Format asks first. Do not delete the partitions
+     called *System (EFI)* or *Windows* if you want to keep Windows.
+   ![Choosing where to install, next to Windows](images/installer.png)
 
-   | Question | What to enter |
-   | --- | --- |
-   | Disk to install on | One of the disks listed, for example `/dev/sda` |
-   | Your user name | Lower-case letters and digits, for example `ahmed` |
-   | Password | Typed twice. Nothing is shown while you type. |
-   | Name for this computer | Any name, or press Enter for `horizon` |
-   | Sign in automatically | Enter for yes; `n` to be asked for the password at start |
-   | Type ERASE | `ERASE` in capitals. This is the last chance to cancel. |
+3. **Your account:** user name (small letters, for example `ahmed`),
+   password twice, computer name, and whether to sign in automatically.
+4. **Ready to install** shows what will happen. Press **Install** and wait;
+   no internet connection is needed. Copying takes roughly 5 to 15 minutes,
+   longer on a slow hard drive.
+5. When it says **HorizonOS is installed**, remove the USB stick (in
+   VirtualBox: **Devices → Optical Drives → Remove disk**) and press
+   **Restart now**.
 
-3. Wait for "HorizonOS is installed". No internet connection is needed.
-   Copying takes roughly 5 to 15 minutes, longer on a slow hard drive.
-4. Open the Start menu and press **Shut down**, remove the USB stick (in VirtualBox: **Devices → Optical
-   Drives → Remove disk**), and start the computer again.
+### The start-up menu (HorizonOS and Windows)
 
-![The installer asking its questions](images/installer.png)
+On a computer with Windows, a menu now appears for 5 seconds at every start:
+**HorizonOS** (the first, started when you wait) and **Windows Boot
+Manager**. Use the arrow keys and Enter to choose.
+
+If the computer still goes straight to Windows (some laptops only start
+Windows' own entry), switch it on and press the boot-menu key (`F12`, `F9`,
+`F8` or `Esc`, see above), and choose **HorizonOS**. To make it permanent,
+open the firmware setup (`F2` or `Del`), and under *Boot* put **HorizonOS**
+first in the boot order. After a big Windows update, Windows sometimes puts
+itself first again; fix it the same way.
+
+The installer is also a command, for automated installs:
+`sudo horizon-install` (see the comments at the top of
+`/usr/local/bin/horizon-install`).
 
 ## After installing
 

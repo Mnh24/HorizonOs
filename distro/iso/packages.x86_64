@@ -116,3 +116,7 @@ cliphist
 wl-clipboard
 unicode-emoji
 noto-fonts-emoji
+parted
+os-prober
+ntfs-3g
+ntfsprogs
