@@ -149,7 +149,7 @@ main() {
     current=$(installed_version)
     echo "This computer has HorizonOS $current."
     if ! newest=$(newest_version); then
-        echo "Could not reach GitHub. Check the internet connection, or download"
+        echo "Could not check for updates online. Check the internet connection, or download"
         echo "$bundle_name from $releases"
         echo "and run: horizon-update ~/Downloads/$bundle_name"
         return 1

@@ -7,6 +7,8 @@ on a PC erases the whole disk you choose.
 
 ## Download
 
+- `horizonos-update-x86_64.tar.gz`: the update for computers that already
+  run HorizonOS (see "Updating" below). Your files and settings are kept.
 - `horizonos-<date>-x86_64.iso` (about 1.8 GB): the live and install image. Start a PC or
   virtual machine from it to try HorizonOS without changing anything, then
   choose **Install HorizonOS** to put it on the disk.
@@ -17,7 +19,7 @@ on a PC erases the whole disk you choose.
 ## How to install
 
 The full guide, with pictures, is
-[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.1.0/docs/INSTALL.md).
+[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.1.1/docs/INSTALL.md).
 
 **Virtual machine (VirtualBox)**
 
@@ -42,6 +44,41 @@ The full guide, with pictures, is
    `F9`, `F11` or `Esc`), and choose the USB stick. Turn **Secure Boot** off
    in the firmware settings if the stick does not appear.
 4. Continue from step 2 of the virtual machine steps.
+
+## Updating a computer that runs HorizonOS
+
+Your documents, pictures, downloads and settings are kept: an update only
+replaces HorizonOS's own programs.
+
+**From 0.1.0** (once): download `horizonos-update-x86_64.tar.gz` from this
+page, open *Foot* (the terminal) and run:
+
+```sh
+cd ~/Downloads
+tar -xzf horizonos-update-x86_64.tar.gz
+sudo horizonos-update/install.sh
+```
+
+Type your password, then restart.
+
+**From 0.1.1 on:** open the Start menu and choose **HorizonOS Update**, or
+run `horizon-update ~/Downloads/horizonos-update-x86_64.tar.gz` with a
+downloaded file.
+
+## New in 0.1.1
+
+- **Wi-Fi, Bluetooth and Sound pages** in quick settings, as on Windows:
+  the arrow next to a tile opens the list of networks, Bluetooth devices
+  (pair, connect, disconnect, forget) or sound outputs.
+- **Wrong Wi-Fi password**: the password field stays open with the message
+  right under it, so you can type it again.
+- **Start menu**: type straight away to search, without clicking the box.
+- **Touchpad**: tap to click, two-finger tap for right-click, natural
+  scrolling, palm ignored while typing; three- or four-finger swipes: down
+  shows the desktop, up brings the windows back, left and right switch
+  windows; pinch to zoom in apps.
+- **HorizonOS Update** in the Start menu.
+- Minimised windows come back where they were.
 
 ## What is in this version
 
