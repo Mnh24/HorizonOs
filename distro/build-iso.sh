@@ -120,6 +120,13 @@ PERMISSIONS
 grep -rl 'Arch Linux' "$profile/syslinux" "$profile/grub" "$profile/efiboot" |
     xargs sed -i -e 's/Arch Linux install medium/HorizonOS/g' -e 's/Arch Linux/HorizonOS/g'
 
+if [ -n "${HORIZON_ISO_FREE_SPACE:-}" ]; then
+    echo "==> Removing build files to make room for the image"
+    rm -rf "$repo/target" "${CARGO_HOME:-$HOME/.cargo}/registry" "${CARGO_HOME:-$HOME/.cargo}/git"
+    pacman -Scc --noconfirm >/dev/null || true
+    df -h "$out" "$work" || true
+fi
+
 echo "==> Building the image"
 mkdir -p "$out"
 mkarchiso -v -w "$work/work" -o "$out" "$profile"

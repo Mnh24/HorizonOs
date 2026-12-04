@@ -26,6 +26,13 @@ jobs:
       image: archlinux:latest
       # Building an image mounts filesystems, which needs a privileged container.
       options: --privileged
+      # Big folders of the build machine that HorizonOS does not need. They
+      # are emptied below: the image does not fit on its disk otherwise.
+      volumes:
+        - /usr/share/dotnet:/host/dotnet
+        - /usr/local/lib/android:/host/android
+        - /opt/hostedtoolcache:/host/toolcache
+        - /usr/local/.ghcup:/host/ghcup
     env:
       # xz keeps the image under GitHub's 2 GiB limit for release files.
       HORIZON_ISO_COMPRESSION: xz
@@ -34,18 +41,20 @@ jobs:
     steps:
       - name: Install build tools
         run: pacman -Syu --noconfirm archiso rust gcc pkgconf libxkbcommon git libinput seatd mesa wayland systemd-libs
-      - uses: actions/checkout@v4
-      - name: Build the image
-        run: distro/build-iso.sh "$PWD/out"
-      # The image's work files take several GB; without removing them the
-      # runner's disk fills up while the update file is built.
-      - name: Free disk space
+      - name: Make room on the build machine
         run: |
-          rm -rf /var/tmp/horizon-iso
-          pacman -Scc --noconfirm
-          df -h .
+          df -h /__w
+          for dir in /host/*; do find "$dir" -mindepth 1 -delete || true; done
+          df -h /__w
+      - uses: actions/checkout@v4
       - name: Build the update file
         run: distro/build-update.sh "$PWD/out"
+      - name: Build the image
+        env:
+          # The Rust build files are not needed once the programs are copied
+          # into the image; removing them leaves room for it.
+          HORIZON_ISO_FREE_SPACE: "1"
+        run: distro/build-iso.sh "$PWD/out"
       - name: Check the size and write the checksum
         run: |
           cd out
