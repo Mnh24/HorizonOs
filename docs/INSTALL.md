@@ -185,6 +185,8 @@ starts by itself.
 | `Win+T` | Terminal |
 | `Win+L` | Lock the computer (type your password to come back) |
 | `Win+N` | Notifications, and Do not disturb |
+| `Win+V` | Clipboard history: what you copied lately |
+| `Win+.` | Emoji |
 | `Print Screen` | Screenshot of the whole screen, saved in Pictures/Screenshots |
 | `Win+Shift+S` | Screenshot of an area you pick |
 | `Ctrl+Shift+Esc` | Task manager |

@@ -35,6 +35,8 @@ const LOCK_ON_SLEEP: &[&str] = &["horizon-lock", "--on-sleep"];
 const PASSWORD_AGENT: &str = "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1";
 /// Shows apps' notifications (configured in /etc/xdg/mako/config).
 const NOTIFICATIONS: &[&str] = &["horizon-notifications"];
+/// Keeps what is copied for the clipboard history (Win+V).
+const CLIPBOARD_HISTORY: &[&str] = &["wl-paste", "--watch", "cliphist", "-max-items", "100", "store"];
 
 /// Generous on purpose: on an old PC with a cold hard drive, loading the
 /// window manager and the graphics drivers alone can take over 15 seconds.
@@ -108,6 +110,8 @@ fn run() -> Result<ExitCode, String> {
     let notifications: Vec<String> = NOTIFICATIONS.iter().map(|s| s.to_string()).collect();
     let mut notifications = spawn(&notifications).ok();
     let mut agent = spawn(&[PASSWORD_AGENT.to_string()]).ok();
+    let clipboard_history: Vec<String> = CLIPBOARD_HISTORY.iter().map(|s| s.to_string()).collect();
+    let mut clipboard_history = spawn(&clipboard_history).ok();
     let mut shell = spawn(&shell_command).ok();
     if shell.is_none() {
         eprintln!("horizon-session: could not start the shell; the session continues without it");
@@ -161,7 +165,10 @@ fn run() -> Result<ExitCode, String> {
         let _ = shell.kill();
         let _ = shell.wait();
     }
-    for child in [notifications.take(), agent.take()].into_iter().flatten() {
+    for child in [notifications.take(), agent.take(), clipboard_history.take()]
+        .into_iter()
+        .flatten()
+    {
         let mut child = child;
         let _ = child.kill();
         let _ = child.wait();

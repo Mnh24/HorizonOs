@@ -13,13 +13,13 @@ out=${1:?usage: build-update.sh OUTPUT_FOLDER}
 version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")
 [ -n "$version" ] || { echo "No version in Cargo.toml" >&2; exit 1; }
 
-(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome -p horizon-comp -p horizon-updates -p horizon-settings -p horizon-store)
+(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome -p horizon-comp -p horizon-updates -p horizon-settings -p horizon-store -p horizon-clipboard)
 
 stage=$(mktemp -d)
 bundle=$stage/horizonos-update
 files=$bundle/files
 mkdir -p "$files"
-for program in horizon-shell horizon-session horizon-welcome horizon-comp horizon-updates horizon-settings horizon-store; do
+for program in horizon-shell horizon-session horizon-welcome horizon-comp horizon-updates horizon-settings horizon-store horizon-clipboard; do
     install -Dm755 "$repo/target/release/$program" "$files/usr/bin/$program"
 done
 install -Dm644 "$repo/distro/labwc/rc.xml" "$files/usr/share/horizon/labwc/rc.xml"
@@ -27,6 +27,7 @@ install -Dm644 "$repo/distro/iso/horizon-session.desktop" "$files/usr/share/wayl
 install -Dm755 "$repo/distro/update/horizon-update" "$files/usr/local/bin/horizon-update"
 install -Dm644 "$repo/distro/apps/horizon-settings.desktop" "$files/usr/share/applications/horizon-settings.desktop"
 install -Dm644 "$repo/distro/apps/horizon-store.desktop" "$files/usr/share/applications/horizon-store.desktop"
+install -Dm644 "$repo/distro/apps/horizon-clipboard.desktop" "$files/usr/share/applications/horizon-clipboard.desktop"
 grep -v '^#' "$repo/distro/iso/packages.x86_64" | sed '/^$/d' | install -Dm644 /dev/stdin "$files/usr/share/horizon/system-packages"
 install -Dm644 "$repo/distro/update/horizon-update.desktop" "$files/usr/share/applications/horizon-update.desktop"
 

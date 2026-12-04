@@ -93,6 +93,10 @@ impl Horizon {
                                     Keysym::n | Keysym::N => {
                                         Some(Shortcut::Run("horizon-shell --toggle notifications"))
                                     }
+                                    Keysym::v | Keysym::V => Some(Shortcut::Run("horizon-clipboard")),
+                                    Keysym::period | Keysym::semicolon => {
+                                        Some(Shortcut::Run("horizon-clipboard emoji"))
+                                    }
                                     _ => None,
                                 };
                                 if let Some(shortcut) = shortcut {

@@ -20,7 +20,7 @@ releng=/usr/share/archiso/configs/releng
 [ -d "$releng" ] || { echo "archiso is not installed." >&2; exit 1; }
 
 echo "==> Building the HorizonOS programs"
-(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome -p horizon-comp -p horizon-updates -p horizon-settings -p horizon-store)
+(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome -p horizon-comp -p horizon-updates -p horizon-settings -p horizon-store -p horizon-clipboard)
 
 case "${HORIZON_ISO_COMPRESSION:-zstd}" in
     xz) squashfs_options="'-comp' 'xz' '-Xbcj' 'x86' '-b' '1M' '-Xdict-size' '1M'" ;;
@@ -69,6 +69,8 @@ install -Dm755 "$repo/target/release/horizon-settings" "$root/usr/bin/horizon-se
 install -Dm644 "$repo/distro/apps/horizon-settings.desktop" "$root/usr/share/applications/horizon-settings.desktop"
 install -Dm755 "$repo/target/release/horizon-store" "$root/usr/bin/horizon-store"
 install -Dm644 "$repo/distro/apps/horizon-store.desktop" "$root/usr/share/applications/horizon-store.desktop"
+install -Dm755 "$repo/target/release/horizon-clipboard" "$root/usr/bin/horizon-clipboard"
+install -Dm644 "$repo/distro/apps/horizon-clipboard.desktop" "$root/usr/share/applications/horizon-clipboard.desktop"
 # The packages HorizonOS is made of, which Software will not remove.
 grep -v '^#' "$repo/distro/iso/packages.x86_64" | sed '/^$/d' | install -Dm644 /dev/stdin "$root/usr/share/horizon/system-packages"
 install -Dm644 "$repo/distro/labwc/rc.xml" "$root/usr/share/horizon/labwc/rc.xml"
@@ -104,6 +106,7 @@ file_permissions=(
   ["/usr/bin/horizon-updates"]="0:0:755"
   ["/usr/bin/horizon-settings"]="0:0:755"
   ["/usr/bin/horizon-store"]="0:0:755"
+  ["/usr/bin/horizon-clipboard"]="0:0:755"
   ["/usr/local/bin/horizon-install-gaming"]="0:0:755"
   ["/usr/local/bin/horizon-install"]="0:0:755"
   ["/usr/local/bin/horizon-install-window"]="0:0:755"

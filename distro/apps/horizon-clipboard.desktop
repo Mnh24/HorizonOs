@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Clipboard & Emoji
+Comment=What you copied lately, and every emoji (Win+V, Win+.)
+Exec=horizon-clipboard
+Icon=edit-paste
+Categories=Utility;
+Keywords=clipboard;copy;paste;history;emoji;smiley;

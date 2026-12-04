@@ -9,6 +9,7 @@ use std::{env, fs, io};
 
 pub mod apps;
 pub mod catalog;
+pub mod clipboard;
 pub mod config;
 pub mod desktop;
 pub mod settings;

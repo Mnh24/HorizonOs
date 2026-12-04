@@ -130,10 +130,11 @@ Chosen by the project owner, in this order. Each is a light Rust program
    - [ ] Our own lock and sign-in screens (clock, picture, user list) instead of swaylock
 3. [x] Notifications: pop-ups (mako, in HorizonOS style) and a list with Do not disturb in quick settings (`Win+N`)
 4. [x] Settings app: Wi-Fi, Bluetooth, sound, brightness, Do not disturb, theme, glass, default apps, password, time zone, updates, about
-   - [ ] Display (resolution, scale; needs output management in horizon-comp), accent colour, wallpaper, more users
+   - [ ] Display (resolution, scale; needs output management in horizon-comp), accent colour, more users
 5. [ ] Task View (`Win+Tab`, three fingers up), `Alt+Tab` with previews, virtual desktops
-6. [ ] Desktop icons, desktop right-click menu, wallpaper choice
-7. [ ] Clipboard history (`Win+V`), emoji picker (`Win+.`), snipping tool (`Win+Shift+S`)
+6. [x] Desktop icons, desktop right-click menu, wallpaper choice
+7. [x] Clipboard history (`Win+V`), emoji picker (`Win+.`)
+   - [ ] Snipping tool (`Win+Shift+S`)
 8. [ ] File Explorer: Quick access, This PC, drives, search, copy and move progress
 9. [x] App Store (Software): popular apps, search, install and remove from Arch and Flathub; HorizonOS parts are protected
 10. [~] Disk manager: GParted and GNOME Disks are included now and cover the list; our own, in one window, is still planned. Complete rather than minimal: partitions (create, delete, resize, move, format, label, flags), mount options, disk health (SMART), speed test, disk images (create, restore, write to USB), secure erase

@@ -1,0 +1,10 @@
+[package]
+name = "horizon-clipboard"
+description = "Clipboard history and emoji (Win+V, Win+.)."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+horizon-core.workspace = true
+horizon-ui.workspace = true
+iced.workspace = true

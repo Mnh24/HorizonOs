@@ -35,6 +35,12 @@
     <keybind key="W-n">
       <action name="Execute" command="horizon-shell --toggle notifications" />
     </keybind>
+    <keybind key="W-v">
+      <action name="Execute" command="horizon-clipboard" />
+    </keybind>
+    <keybind key="W-period">
+      <action name="Execute" command="horizon-clipboard emoji" />
+    </keybind>
     <keybind key="W-t">
       <action name="Execute" command="foot" />
     </keybind>

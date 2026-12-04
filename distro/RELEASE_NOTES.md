@@ -19,7 +19,7 @@ on a PC erases the whole disk you choose.
 ## How to install
 
 The full guide, with pictures, is
-[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.2.0/docs/INSTALL.md).
+[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.2.1/docs/INSTALL.md).
 
 **Virtual machine (VirtualBox)**
 
@@ -66,9 +66,21 @@ Type your password, then restart.
 **Install**, type your password and watch the progress, then **Restart
 now**. A downloaded update file in *Downloads* is listed in the same window.
 
-New features in 0.2.0 need a few Arch packages (swaylock, mako, flatpak,
+New features in 0.2.x need a few Arch packages (swaylock, mako, flatpak,
 GParted, GNOME Disks). The update installs them when the computer is online;
 if it was offline, run HorizonOS Update again later.
+
+## New in 0.2.1
+
+- **Desktop icons**: what is in your Desktop folder shows on the desktop.
+  Click to select, double-click to open. Right-click the desktop for
+  New folder, Open in Terminal, Change wallpaper and Settings.
+- **Wallpaper**: Settings > Personalisation shows your pictures (put them in
+  the Pictures folder); click one to make it the wallpaper.
+- **Clipboard history** (`Win+V`): what you copied lately; click one to copy
+  it again, then `Ctrl+V`.
+- **Emoji** (`Win+.`): every emoji, by group or by search; click one, then
+  `Ctrl+V`.
 
 ## New in 0.2.0
 

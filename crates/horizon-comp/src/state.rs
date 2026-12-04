@@ -32,6 +32,7 @@ use smithay::wayland::pointer_gestures::PointerGesturesState;
 use smithay::wayland::selection::data_device::{
     set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
 };
+use smithay::wayland::selection::wlr_data_control::{DataControlHandler, DataControlState};
 use smithay::wayland::selection::SelectionHandler;
 use smithay::wayland::session_lock::SessionLockManagerState;
 use smithay::wayland::shell::wlr_layer::{
@@ -72,6 +73,8 @@ pub struct Horizon {
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<Horizon>,
     pub data_device_state: DataDeviceState,
+    /// Lets the clipboard history (cliphist) see what is copied.
+    pub data_control_state: DataControlState,
     /// Kept alive: lets programs scale their pictures (the shell needs it).
     #[allow(dead_code)]
     pub viewporter_state: ViewporterState,
@@ -126,6 +129,7 @@ impl Horizon {
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let mut seat_state = SeatState::new();
         let data_device_state = DataDeviceState::new::<Self>(&dh);
+        let data_control_state = DataControlState::new::<Self, _>(&dh, None, |_| true);
         let viewporter_state = ViewporterState::new::<Self>(&dh);
         let pointer_gestures_state = PointerGesturesState::new::<Self>(&dh);
         let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, |_| true);
@@ -181,6 +185,7 @@ impl Horizon {
             output_manager_state,
             seat_state,
             data_device_state,
+            data_control_state,
             viewporter_state,
             pointer_gestures_state,
             swipe: None,
@@ -666,6 +671,12 @@ impl SelectionHandler for Horizon {
     type SelectionUserData = ();
 }
 
+impl DataControlHandler for Horizon {
+    fn data_control_state(&self) -> &DataControlState {
+        &self.data_control_state
+    }
+}
+
 impl DataDeviceHandler for Horizon {
     fn data_device_state(&self) -> &DataDeviceState {
         &self.data_device_state
@@ -687,6 +698,7 @@ delegate_xdg_shell!(Horizon);
 delegate_layer_shell!(Horizon);
 delegate_seat!(Horizon);
 delegate_data_device!(Horizon);
+smithay::delegate_data_control!(Horizon);
 delegate_output!(Horizon);
 delegate_viewporter!(Horizon);
 delegate_pointer_gestures!(Horizon);
