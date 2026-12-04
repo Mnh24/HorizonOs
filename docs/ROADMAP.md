@@ -131,7 +131,8 @@ Chosen by the project owner, in this order. Each is a light Rust program
 3. [x] Notifications: pop-ups (mako, in HorizonOS style) and a list with Do not disturb in quick settings (`Win+N`)
 4. [x] Settings app: Wi-Fi, Bluetooth, sound, brightness, Do not disturb, theme, glass, default apps, password, time zone, updates, about
    - [ ] Display (resolution, scale; needs output management in horizon-comp), accent colour, more users
-5. [ ] Task View (`Win+Tab`, three fingers up), `Alt+Tab` with previews, virtual desktops
+5. [x] Task View (`Win+Tab`) and an `Alt+Tab` switcher with app icons
+   - [ ] Live window previews, three fingers up, virtual desktops
 6. [x] Desktop icons, desktop right-click menu, wallpaper choice
 7. [x] Clipboard history (`Win+V`), emoji picker (`Win+.`)
    - [ ] Snipping tool (`Win+Shift+S`)

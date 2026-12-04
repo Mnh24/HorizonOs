@@ -113,6 +113,8 @@ pub struct Horizon {
     /// True while the Windows key is held and no other key was pressed, so
     /// releasing it opens the Start menu.
     pub super_alone: bool,
+    /// Alt+Tab opened the shell's switcher; letting go of Alt chooses.
+    pub switching: bool,
 }
 
 impl Horizon {
@@ -202,6 +204,7 @@ impl Horizon {
             screenshots: Vec::new(),
             switch_console: None,
             super_alone: false,
+            switching: false,
         }
     }
 
@@ -270,7 +273,13 @@ impl Horizon {
             }
         }
         let surface = window.and_then(|w| w.toplevel()).map(|t| t.wl_surface().clone());
-        self.keyboard().set_focus(self, surface, serial);
+        if self.focus_before_layer.is_some() && surface.is_some() {
+            // A panel (Start menu, Alt+Tab) has the keyboard: the window gets
+            // it when the panel closes, instead of the one used before.
+            self.focus_before_layer = surface;
+        } else {
+            self.keyboard().set_focus(self, surface, serial);
+        }
         self.needs_redraw = true;
         self.announce_windows();
     }

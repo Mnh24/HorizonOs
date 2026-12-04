@@ -22,6 +22,8 @@ fn name(panel: Panel) -> &'static str {
         Panel::Start => "start",
         Panel::Quick => "quick",
         Panel::Notifications => "notifications",
+        Panel::TaskView => "taskview",
+        Panel::Switcher => "switch",
         Panel::None | Panel::Notice => "",
     }
 }
@@ -32,6 +34,8 @@ pub fn parse(word: &str) -> Option<Panel> {
         "start" => Some(Panel::Start),
         "quick" => Some(Panel::Quick),
         "notifications" => Some(Panel::Notifications),
+        "taskview" | "task-view" => Some(Panel::TaskView),
+        "switch" => Some(Panel::Switcher),
         _ => None,
     }
 }
@@ -44,7 +48,16 @@ pub fn send_toggle(panel: Panel) -> io::Result<()> {
 
 /// Listens for commands and passes each named panel to `on_toggle`. Returns
 /// only if the socket cannot be created or `on_toggle` asks to stop.
-pub fn listen(mut on_toggle: impl FnMut(Panel) -> bool) -> io::Result<()> {
+/// What the running shell is asked over its socket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Request {
+    Toggle(Panel),
+    /// Alt was let go after Alt+Tab (sent by horizon-comp): go to the
+    /// chosen window.
+    Choose,
+}
+
+pub fn listen(mut on_request: impl FnMut(Request) -> bool) -> io::Result<()> {
     let path = socket_path()?;
     // A socket file left behind by a shell that crashed would block us.
     let _ = fs::remove_file(&path);
@@ -54,8 +67,12 @@ pub fn listen(mut on_toggle: impl FnMut(Panel) -> bool) -> io::Result<()> {
         if BufReader::new(stream).read_line(&mut line).is_err() {
             continue;
         }
-        if let Some(panel) = parse(&line) {
-            if !on_toggle(panel) {
+        let request = match line.trim() {
+            "choose" => Some(Request::Choose),
+            word => parse(word).map(Request::Toggle),
+        };
+        if let Some(request) = request {
+            if !on_request(request) {
                 break;
             }
         }

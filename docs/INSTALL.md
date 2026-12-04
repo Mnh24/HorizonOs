@@ -177,7 +177,8 @@ starts by itself.
 | Keys | Action |
 | --- | --- |
 | `Win` | Open or close the Start menu |
-| `Alt+Tab` | Switch windows |
+| `Alt+Tab` | Switch windows: keep Alt held and press Tab to choose, let go to switch |
+| `Win+Tab` | Task View: every open window; click one, or its cross to close it |
 | `Alt+F4` | Close the window |
 | `Win+Left`, `Win+Right` | Snap the window to half the screen |
 | `Win+Up` | Maximise the window |

@@ -77,6 +77,9 @@ if it was offline, run HorizonOS Update again later.
   New folder, Open in Terminal, Change wallpaper and Settings.
 - **Wallpaper**: Settings > Personalisation shows your pictures (put them in
   the Pictures folder); click one to make it the wallpaper.
+- **Task View** (`Win+Tab`): every open window as a card; click to go to it,
+  or the cross to close it. **Alt+Tab** shows the same while Alt is held;
+  press Tab to move, let go of Alt to switch.
 - **Clipboard history** (`Win+V`): what you copied lately; click one to copy
   it again, then `Ctrl+V`.
 - **Emoji** (`Win+.`): every emoji, by group or by search; click one, then

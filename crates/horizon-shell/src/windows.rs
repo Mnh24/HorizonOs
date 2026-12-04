@@ -38,6 +38,7 @@ pub enum Request {
     /// Bring it to the front (restoring it if minimised) and give it the keyboard.
     Activate(u32),
     Minimize(u32),
+    Close(u32),
 }
 
 /// How requests reach the protocol thread: the request itself, plus a byte on
@@ -142,7 +143,7 @@ impl State {
 
     fn perform(&self, request: Request) {
         let id = match request {
-            Request::Activate(id) | Request::Minimize(id) => id,
+            Request::Activate(id) | Request::Minimize(id) | Request::Close(id) => id,
         };
         let Some((handle, _, _)) = self.windows.get(&id) else {
             return;
@@ -155,6 +156,7 @@ impl State {
                 }
             }
             Request::Minimize(_) => handle.set_minimized(),
+            Request::Close(_) => handle.close(),
         }
     }
 }

@@ -179,6 +179,11 @@ enum Panel {
     /// Only asked for (Win+N): quick settings open at the Notifications
     /// page, so the shell's panel is then `Quick`.
     Notifications,
+    /// Every open window as a big card (Win+Tab).
+    TaskView,
+    /// The same, while Alt is held after Alt+Tab: letting go of Alt
+    /// switches to the chosen window.
+    Switcher,
 }
 
 /// The desktop's right-click menu.
@@ -273,6 +278,14 @@ enum Message {
     ClosePanel,
     Query(String),
     MoveSelection(isize),
+    /// Left/Right and Tab in Task View.
+    MoveSideways(isize),
+    /// Enter in Task View.
+    ChooseWindow,
+    SwitchTo(u32),
+    CloseWindow(u32),
+    /// Alt was let go (ends Alt+Tab).
+    AltReleased,
     LaunchSelected,
     Launch(String),
     CycleMode,
@@ -426,6 +439,10 @@ struct Shell {
     problem: Option<String>,
     /// The open app windows, in the order they were opened.
     windows: Vec<windows::Window>,
+    /// Window ids, the most recently active first (the Alt+Tab order).
+    recent: Vec<u32>,
+    /// The chosen card in Task View and Alt+Tab.
+    switch_selected: usize,
     /// The text shown by `Panel::Notice`.
     notice: String,
     /// True when running as layer-shell surfaces rather than in a window.
@@ -502,6 +519,8 @@ impl Shell {
             busy: false,
             problem: None,
             windows: Vec::new(),
+            recent: Vec::new(),
+            switch_selected: 0,
             notice,
             session: options.session,
             wallpaper_surface: None,
@@ -591,6 +610,26 @@ impl Shell {
         } else {
             pinned
         }
+    }
+
+    /// The open windows for Task View and Alt+Tab, the most recently used
+    /// first.
+    pub fn switch_windows(&self) -> Vec<&windows::Window> {
+        let mut list: Vec<&windows::Window> = self.windows.iter().collect();
+        list.sort_by_key(|w| {
+            self.recent
+                .iter()
+                .position(|id| *id == w.id)
+                .unwrap_or(usize::MAX)
+        });
+        list
+    }
+
+    /// The app a window belongs to, for its icon.
+    pub fn app_of(&self, window: &windows::Window) -> Option<&App> {
+        self.apps
+            .iter()
+            .find(|app| windows::belongs_to(&window.app_id, &app.id, &app.name))
     }
 
     /// The taskbar buttons: pinned apps first, then other apps with open
@@ -703,6 +742,7 @@ impl Shell {
         self.page = QuickPage::Main;
         self.wifi_problem = None;
         self.picked_device = None;
+        self.switch_selected = 0;
         let read = if panel == Panel::Quick {
             self.read_status()
         } else {
@@ -1134,7 +1174,46 @@ impl Shell {
                     operation::move_cursor_to_end(SEARCH_ID),
                 ]);
             }
-            Message::WindowsChanged(windows) => self.windows = windows,
+            Message::WindowsChanged(windows) => {
+                if let Some(active) = windows.iter().find(|w| w.active) {
+                    self.recent.retain(|id| *id != active.id);
+                    self.recent.insert(0, active.id);
+                }
+                self.recent.retain(|id| windows.iter().any(|w| w.id == *id));
+                self.windows = windows;
+                let count = self.switch_windows().len();
+                if matches!(self.panel, Panel::TaskView | Panel::Switcher) {
+                    if count == 0 {
+                        return self.open(Panel::None);
+                    }
+                    self.switch_selected = self.switch_selected.min(count - 1);
+                }
+            }
+            Message::MoveSideways(step) => {
+                let count = self.switch_windows().len();
+                if matches!(self.panel, Panel::TaskView | Panel::Switcher) && count > 0 {
+                    self.switch_selected =
+                        (self.switch_selected as isize + step).rem_euclid(count as isize) as usize;
+                }
+            }
+            Message::AltReleased if self.panel != Panel::Switcher => {}
+            Message::ChooseWindow | Message::AltReleased
+                if matches!(self.panel, Panel::TaskView | Panel::Switcher) =>
+            {
+                let chosen = self.switch_windows().get(self.switch_selected).map(|w| w.id);
+                let close = self.open(Panel::None);
+                if let Some(id) = chosen {
+                    windows::request(windows::Request::Activate(id));
+                }
+                return close;
+            }
+            Message::ChooseWindow | Message::AltReleased => {}
+            Message::SwitchTo(id) => {
+                let close = self.open(Panel::None);
+                windows::request(windows::Request::Activate(id));
+                return close;
+            }
+            Message::CloseWindow(id) => windows::request(windows::Request::Close(id)),
             Message::TaskbarClick(key) => return self.taskbar_click(&key),
             // The search field can only take focus once its surface exists.
             Message::SurfaceOpened(id) if self.panel_surface == Some(id) => return self.focus_search(),
@@ -1154,6 +1233,20 @@ impl Shell {
                 }
                 let open = self.open(Panel::Quick);
                 return open.chain(self.open_page(QuickPage::Notifications));
+            }
+            Message::Toggle(Panel::Switcher) => {
+                // Alt+Tab again while the switcher is open: the next window.
+                if matches!(self.panel, Panel::Switcher | Panel::TaskView) {
+                    return self.update(Message::MoveSideways(1));
+                }
+                let count = self.switch_windows().len();
+                if count == 0 {
+                    return Task::none();
+                }
+                let open = self.open(Panel::Switcher);
+                // The window used before this one, as on Windows.
+                self.switch_selected = usize::from(count > 1);
+                return open;
             }
             Message::Toggle(panel) => {
                 let next = if self.panel == panel { Panel::None } else { panel };
@@ -1259,6 +1352,13 @@ impl Shell {
                     let text = text.filter(|t| plain && !t.chars().any(char::is_control))?;
                     (status == iced::event::Status::Ignored).then(|| Message::TypeAhead(text.to_string()))
                 }),
+                iced::Event::Keyboard(keyboard::Event::KeyReleased {
+                    key: Key::Named(Named::Alt),
+                    ..
+                }) => Some(Message::AltReleased),
+                iced::Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) if !modifiers.alt() => {
+                    Some(Message::AltReleased)
+                }
                 _ => None,
             }),
         ])
@@ -1315,12 +1415,16 @@ fn toggle_requests() -> impl iced::futures::Stream<Item = Message> {
     iced::stream::channel(8, async |mut output| {
         let (sender, mut receiver) = iced::futures::channel::mpsc::unbounded();
         std::thread::spawn(move || {
-            if let Err(problem) = ipc::listen(|panel| sender.unbounded_send(panel).is_ok()) {
+            if let Err(problem) = ipc::listen(|request| sender.unbounded_send(request).is_ok()) {
                 eprintln!("horizon-shell: the Windows key will not work: {problem}");
             }
         });
-        while let Some(panel) = receiver.next().await {
-            if output.send(Message::Toggle(panel)).await.is_err() {
+        while let Some(request) = receiver.next().await {
+            let message = match request {
+                ipc::Request::Toggle(panel) => Message::Toggle(panel),
+                ipc::Request::Choose => Message::AltReleased,
+            };
+            if output.send(message).await.is_err() {
                 break;
             }
         }
@@ -1340,6 +1444,11 @@ fn shortcut(key: &Key, modifiers: keyboard::Modifiers) -> Option<Message> {
         Key::Named(Named::Space) if modifiers.control() => Some(Message::Toggle(Panel::Start)),
         Key::Named(Named::Escape) => Some(Message::ClosePanel),
         Key::Named(Named::ArrowDown) => Some(Message::MoveSelection(1)),
+        Key::Named(Named::ArrowRight) => Some(Message::MoveSideways(1)),
+        Key::Named(Named::ArrowLeft) => Some(Message::MoveSideways(-1)),
+        Key::Named(Named::Tab) if modifiers.shift() => Some(Message::MoveSideways(-1)),
+        Key::Named(Named::Tab) => Some(Message::MoveSideways(1)),
+        Key::Named(Named::Enter) => Some(Message::ChooseWindow),
         Key::Named(Named::ArrowUp) => Some(Message::MoveSelection(-1)),
         _ => None,
     }

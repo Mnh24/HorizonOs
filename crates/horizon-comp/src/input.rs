@@ -20,8 +20,10 @@ pub enum Shortcut {
     Start,
     /// Alt+F4: close the active window.
     Close,
-    /// Alt+Tab: switch to the next window.
+    /// Alt+Tab without the shell: switch to the next window.
     NextWindow,
+    /// Alt+Tab: the shell's window switcher.
+    Switch,
     /// Ctrl+Alt+Backspace: leave the desktop.
     Quit,
     /// Win+Left and Win+Right: fill half the screen.
@@ -69,6 +71,10 @@ impl Horizon {
                             }
                             return FilterResult::Forward;
                         }
+                        if !pressed && state.switching && !modifiers.alt {
+                            state.switching = false;
+                            ask_shell("choose");
+                        }
                         if pressed {
                             state.super_alone = false;
                             let ctrl_alt = modifiers.ctrl && modifiers.alt;
@@ -94,6 +100,7 @@ impl Horizon {
                                         Some(Shortcut::Run("horizon-shell --toggle notifications"))
                                     }
                                     Keysym::v | Keysym::V => Some(Shortcut::Run("horizon-clipboard")),
+                                    Keysym::Tab => Some(Shortcut::Run("horizon-shell --toggle taskview")),
                                     Keysym::period | Keysym::semicolon => {
                                         Some(Shortcut::Run("horizon-clipboard emoji"))
                                     }
@@ -113,7 +120,7 @@ impl Horizon {
                                 return FilterResult::Intercept(Shortcut::Close);
                             }
                             if modifiers.alt && sym == Keysym::Tab {
-                                return FilterResult::Intercept(Shortcut::NextWindow);
+                                return FilterResult::Intercept(Shortcut::Switch);
                             }
                             if modifiers.ctrl && modifiers.alt && sym == Keysym::BackSpace {
                                 return FilterResult::Intercept(Shortcut::Quit);
@@ -304,7 +311,10 @@ impl Horizon {
                     }
                 }
             }
-            Shortcut::NextWindow => {
+            // The shell shows the windows to choose from; without it, the
+            // next window comes forward.
+            Shortcut::Switch if ask_shell("switch") => self.switching = true,
+            Shortcut::Switch | Shortcut::NextWindow => {
                 // The window at the back comes to the front, so repeated
                 // presses go through every window.
                 let next = self.space.elements().next().cloned();
@@ -349,4 +359,17 @@ impl Horizon {
             }
         }
     }
+}
+
+/// Asks the shell to open a panel (as `horizon-shell --toggle` does, without
+/// starting a process). False when the shell is not running.
+fn ask_shell(panel: &str) -> bool {
+    use std::io::Write;
+    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
+        return false;
+    };
+    let socket = std::path::Path::new(&dir).join("horizon-shell.sock");
+    std::os::unix::net::UnixStream::connect(socket)
+        .and_then(|mut stream| writeln!(stream, "{panel}"))
+        .is_ok()
 }

@@ -195,7 +195,105 @@ fn panel_layer(shell: &Shell) -> Element<'_, Message> {
         Panel::Start => in_corner(start_menu(shell), false),
         Panel::Quick | Panel::Notifications => in_corner(quick_settings(shell), true),
         Panel::Notice => in_corner(notice(shell), true),
+        Panel::TaskView | Panel::Switcher => task_view(shell),
     }
+}
+
+/// Cards a row of Task View holds at most.
+const CARDS_PER_ROW: usize = 4;
+
+/// Every open window as a card: click one to go to it, or its cross to
+/// close it. Alt+Tab shows the same while Alt is held.
+fn task_view(shell: &Shell) -> Element<'_, Message> {
+    let p = shell.palette();
+    let list = shell.switch_windows();
+    let mut rows = Column::new().spacing(space::MD).align_x(Alignment::Center);
+    for (row_number, chunk) in list.chunks(CARDS_PER_ROW).enumerate() {
+        let mut cards = Row::new().spacing(space::MD);
+        for (offset, window) in chunk.iter().enumerate() {
+            let index = row_number * CARDS_PER_ROW + offset;
+            cards = cards.push(window_card(shell, window, index == shell.switch_selected));
+        }
+        rows = rows.push(cards);
+    }
+    let content: Element<'_, Message> = if list.is_empty() {
+        text("No windows are open")
+            .size(type_size::TITLE)
+            .color(iced::Color::WHITE)
+            .into()
+    } else {
+        rows.into()
+    };
+    let layer = container(opaque(content))
+        .center(Fill)
+        .padding(space::XL)
+        .style(move |_| container::Style {
+            background: Some(
+                iced::Color::from_rgba(0.02, 0.03, 0.06, if p.glass.opacity < 1.0 { 0.55 } else { 0.8 })
+                    .into(),
+            ),
+            ..container::Style::default()
+        });
+    opaque(mouse_area(layer).on_press(Message::ClosePanel))
+}
+
+fn window_card<'a>(
+    shell: &'a Shell,
+    window: &'a crate::windows::Window,
+    selected: bool,
+) -> Element<'a, Message> {
+    let p = shell.palette();
+    let picture = match shell.app_of(window) {
+        Some(app) => app_tile(shell, app, 64.0),
+        None => letter_tile(&window.app_id, &window.title, 64.0),
+    };
+    let name = shell
+        .app_of(window)
+        .map(|app| app.name.clone())
+        .unwrap_or_else(|| window.app_id.clone());
+    let title = if window.title.is_empty() {
+        name.clone()
+    } else {
+        window.title.clone()
+    };
+    let close = button(icon(icons::CLOSE, 14.0, color(p.text)))
+        .padding(space::XS)
+        .style(style::ghost(p, false, radius::CONTROL))
+        .on_press(Message::CloseWindow(window.id));
+    let body = column![
+        container(picture)
+            .center_x(Fill)
+            .padding(Padding::ZERO.top(space::LG)),
+        text(title)
+            .size(type_size::BODY)
+            .font(MEDIUM)
+            .align_x(Alignment::Center)
+            .width(Fill)
+            .wrapping(Wrapping::WordOrGlyph),
+        text(name)
+            .size(type_size::CAPTION)
+            .color(color(p.text_muted))
+            .align_x(Alignment::Center)
+            .width(Fill),
+    ]
+    .spacing(space::SM);
+    let card = container(stack![
+        container(body).width(Fill).height(Fill).clip(true),
+        container(close).align_right(Fill),
+    ])
+    .width(220)
+    .height(176)
+    .padding(space::SM)
+    .style(move |_| {
+        let mut look = style::panel(p);
+        if selected {
+            look.border = border::rounded(radius::CONTROL * 2.0)
+                .width(3.0)
+                .color(color(p.accent));
+        }
+        look
+    });
+    mouse_area(card).on_press(Message::SwitchTo(window.id)).into()
 }
 
 /// Puts `panel` in the bottom-left or bottom-right corner of a layer that
