@@ -18,7 +18,7 @@ use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay::reexports::wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
 };
-use smithay::utils::{Logical, Rectangle};
+use smithay::utils::{Logical, Point, Rectangle};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 
@@ -42,6 +42,8 @@ struct WindowExtra {
     announced: RefCell<Option<Announced>>,
     /// Where the window was before it was maximised or snapped.
     restore: RefCell<Option<Rectangle<i32, Logical>>>,
+    /// Where the window was when it was minimised.
+    hidden_at: RefCell<Option<Point<i32, Logical>>>,
 }
 
 fn extra(window: &Window) -> &WindowExtra {
@@ -154,6 +156,7 @@ impl Horizon {
         if self.minimized.contains(window) {
             return;
         }
+        *extra(window).hidden_at.borrow_mut() = self.space.element_location(window);
         self.space.unmap_elem(window);
         self.minimized.push(window.clone());
         let next = self.space.elements().last().cloned();
@@ -165,10 +168,12 @@ impl Horizon {
     pub fn activate(&mut self, window: &Window) {
         if let Some(index) = self.minimized.iter().position(|w| w == window) {
             let window = self.minimized.remove(index);
-            let location = extra(&window)
-                .restore
-                .borrow()
-                .map(|r| r.loc)
+            let extra = extra(&window);
+            let location = extra
+                .hidden_at
+                .borrow_mut()
+                .take()
+                .or_else(|| extra.restore.borrow().map(|r| r.loc))
                 .or_else(|| self.usable_area().map(|a| a.loc))
                 .unwrap_or_default();
             self.space.map_element(window, location, true);

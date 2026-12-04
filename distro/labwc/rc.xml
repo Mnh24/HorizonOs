@@ -47,4 +47,16 @@
       <action name="ToggleMaximize" />
     </keybind>
   </keyboard>
+
+  <!-- Touchpads as on Windows: tap to click, content follows the fingers,
+       palm ignored while typing. Same as horizon-comp. -->
+  <libinput>
+    <device category="touchpad">
+      <tap>yes</tap>
+      <tapButtonMap>lrm</tapButtonMap>
+      <dragLock>no</dragLock>
+      <naturalScroll>yes</naturalScroll>
+      <disableWhileTyping>yes</disableWhileTyping>
+    </device>
+  </libinput>
 </labwc_config>

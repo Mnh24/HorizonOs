@@ -23,6 +23,7 @@ use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
 use smithay::backend::allocator::{Format, Fourcc, Modifier};
 use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, DrmNode, GbmBufferedSurface};
 use smithay::backend::egl::{EGLContext, EGLDevice, EGLDisplay};
+use smithay::backend::input::InputEvent;
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
 use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
 use smithay::backend::renderer::{Bind, Offscreen};
@@ -430,6 +431,9 @@ pub fn run(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> {
     let handle = event_loop.handle();
     handle
         .insert_source(LibinputInputBackend::new(libinput.clone()), |event, _, state| {
+            if let InputEvent::DeviceAdded { device } = &event {
+                set_up_touchpad(&mut device.clone());
+            }
             state.process_input(event);
         })
         .map_err(|e| e.to_string())?;
@@ -522,4 +526,22 @@ pub fn run(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     drop(hardware);
     Ok(())
+}
+
+/// Makes a laptop touchpad behave as on Windows: tap to click (two fingers
+/// for a right click), scrolling moves the content with the fingers, and
+/// the touchpad ignores the palm while typing. Other devices are left as
+/// they are.
+fn set_up_touchpad(device: &mut smithay::reexports::input::Device) {
+    if device.config_tap_finger_count() == 0 {
+        return;
+    }
+    let _ = device.config_tap_set_enabled(true);
+    let _ = device.config_tap_set_drag_enabled(true);
+    if device.config_scroll_has_natural_scroll() {
+        let _ = device.config_scroll_set_natural_scroll_enabled(true);
+    }
+    if device.config_dwt_is_available() {
+        let _ = device.config_dwt_set_enabled(true);
+    }
 }

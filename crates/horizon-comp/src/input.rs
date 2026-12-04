@@ -2,8 +2,9 @@
 //! keys that belong to the desktop rather than to an app.
 
 use smithay::backend::input::{
-    AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState,
-    KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
+    AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent, GestureEndEvent,
+    GesturePinchUpdateEvent, GestureSwipeUpdateEvent, InputBackend, InputEvent, KeyState, KeyboardKeyEvent,
+    PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
 };
 use smithay::input::keyboard::{FilterResult, Keysym};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent};
@@ -179,6 +180,16 @@ impl Horizon {
                 );
                 pointer.frame(self);
             }
+            InputEvent::GestureSwipeBegin { event } => self.swipe_begin(event.fingers(), event.time_msec()),
+            InputEvent::GestureSwipeUpdate { event } => self.swipe_update(event.delta(), event.time_msec()),
+            InputEvent::GestureSwipeEnd { event } => self.swipe_end(event.cancelled(), event.time_msec()),
+            InputEvent::GesturePinchBegin { event } => self.pinch_begin(event.fingers(), event.time_msec()),
+            InputEvent::GesturePinchUpdate { event } => {
+                self.pinch_update(event.delta(), event.scale(), event.rotation(), event.time_msec())
+            }
+            InputEvent::GesturePinchEnd { event } => self.pinch_end(event.cancelled(), event.time_msec()),
+            InputEvent::GestureHoldBegin { event } => self.hold_begin(event.fingers(), event.time_msec()),
+            InputEvent::GestureHoldEnd { event } => self.hold_end(event.cancelled(), event.time_msec()),
             InputEvent::PointerAxis { event } => {
                 let source = event.source();
                 let amount = |axis| {

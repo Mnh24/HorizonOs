@@ -152,6 +152,23 @@ starts by itself.
 | `Win+Shift+S` | Screenshot of an area you pick |
 | `Ctrl+Shift+Esc` | Task manager |
 
+## Laptop touchpad
+
+| Gesture | Action |
+| --- | --- |
+| Tap with one finger | Click |
+| Tap with two fingers | Right-click |
+| Tap, then tap and slide | Drag |
+| Slide two fingers | Scroll (the page follows your fingers, as on Windows) |
+| Pinch two fingers | Zoom, in apps that support it (Firefox, photo viewer) |
+| Three or four fingers down | Show the desktop (minimise all windows) |
+| Three or four fingers up | Bring those windows back, or open the Start menu |
+| Three or four fingers left or right | Switch to the previous or next window |
+
+The touchpad ignores your palm while you type. On the classic desktop,
+tapping, scrolling and pinch-to-zoom work, but the three- and four-finger
+swipes do not.
+
 ## Known limits of this version
 
 - No graphical login screen yet.

@@ -28,6 +28,7 @@ use smithay::wayland::compositor::{
     get_parent, is_sync_subsurface, with_states, CompositorClientState, CompositorHandler, CompositorState,
 };
 use smithay::wayland::output::{OutputHandler, OutputManagerState};
+use smithay::wayland::pointer_gestures::PointerGesturesState;
 use smithay::wayland::selection::data_device::{
     set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
 };
@@ -45,8 +46,8 @@ use smithay::wayland::viewporter::ViewporterState;
 
 use crate::grabs::{resize_grab, MoveSurfaceGrab, ResizeSurfaceGrab};
 use smithay::{
-    delegate_compositor, delegate_data_device, delegate_layer_shell, delegate_output, delegate_seat,
-    delegate_shm, delegate_viewporter, delegate_xdg_shell,
+    delegate_compositor, delegate_data_device, delegate_layer_shell, delegate_output,
+    delegate_pointer_gestures, delegate_seat, delegate_shm, delegate_viewporter, delegate_xdg_shell,
 };
 
 /// The namespace our shell gives its layer surfaces. Only these get frosted
@@ -73,6 +74,14 @@ pub struct Horizon {
     /// Kept alive: lets programs scale their pictures (the shell needs it).
     #[allow(dead_code)]
     pub viewporter_state: ViewporterState,
+    /// Lets apps receive touchpad pinch and swipe gestures (zoom in a
+    /// browser or photo viewer). Kept alive.
+    #[allow(dead_code)]
+    pub pointer_gestures_state: PointerGesturesState,
+    /// A three- or four-finger touchpad swipe the desktop is following.
+    pub swipe: Option<crate::gestures::Swipe>,
+    /// Windows hidden by "show desktop", to bring back in the same order.
+    pub desktop_hidden: Vec<Window>,
     /// What the pointer should look like, as the focused program asked.
     pub cursor: CursorImageStatus,
     /// The window list the taskbar reads.
@@ -114,6 +123,7 @@ impl Horizon {
         let mut seat_state = SeatState::new();
         let data_device_state = DataDeviceState::new::<Self>(&dh);
         let viewporter_state = ViewporterState::new::<Self>(&dh);
+        let pointer_gestures_state = PointerGesturesState::new::<Self>(&dh);
         let toplevel_list = crate::windows::ToplevelList::new(&dh);
 
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -167,6 +177,9 @@ impl Horizon {
             seat_state,
             data_device_state,
             viewporter_state,
+            pointer_gestures_state,
+            swipe: None,
+            desktop_hidden: Vec::new(),
             cursor: CursorImageStatus::default_named(),
             toplevel_list,
             minimized: Vec::new(),
@@ -653,3 +666,4 @@ delegate_seat!(Horizon);
 delegate_data_device!(Horizon);
 delegate_output!(Horizon);
 delegate_viewporter!(Horizon);
+delegate_pointer_gestures!(Horizon);

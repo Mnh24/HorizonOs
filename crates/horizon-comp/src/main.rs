@@ -7,6 +7,7 @@ mod backend;
 mod blur;
 mod control;
 mod cursor;
+mod gestures;
 mod grabs;
 mod hardware;
 mod input;
