@@ -61,7 +61,7 @@ fn panel_layer(shell: &Shell) -> Element<'_, Message> {
     match shell.panel {
         Panel::None => gap::horizontal().into(),
         Panel::Start => in_corner(start_menu(shell), false),
-        Panel::Quick => in_corner(quick_settings(shell), true),
+        Panel::Quick | Panel::Notifications => in_corner(quick_settings(shell), true),
         Panel::Notice => in_corner(notice(shell), true),
     }
 }
@@ -511,6 +511,7 @@ fn quick_settings(shell: &Shell) -> Element<'_, Message> {
         QuickPage::Wifi => wifi_page(shell),
         QuickPage::Bluetooth => bluetooth_page(shell),
         QuickPage::Sound => sound_page(shell),
+        QuickPage::Notifications => notifications_page(shell),
     };
     opaque(
         container(body)
@@ -538,7 +539,10 @@ fn tile<'a>(
         row![
             icon(source, 18.0, ink),
             column![
-                text(name).size(type_size::BODY).font(MEDIUM),
+                text(name)
+                    .size(type_size::BODY)
+                    .font(MEDIUM)
+                    .wrapping(Wrapping::None),
                 text(state)
                     .size(type_size::CAPTION)
                     .color(detail)
@@ -594,6 +598,7 @@ fn quick_main(shell: &Shell) -> Element<'_, Message> {
         Some(v) if v.muted => "Muted".to_string(),
         Some(_) => "On".to_string(),
     };
+    let quiet = status.do_not_disturb == Some(true);
     let mode = shell.config.appearance.mode;
     let theme_state = match mode {
         Mode::Auto => "Auto: light by day".to_string(),
@@ -644,6 +649,30 @@ fn quick_main(shell: &Shell) -> Element<'_, Message> {
                 false,
                 Some(Message::CycleMode),
                 None
+            ),
+        ]
+        .spacing(space::SM),
+        row![
+            tile(
+                p,
+                if quiet { icons::BELL_OFF } else { icons::BELL },
+                "Do not disturb",
+                match status.do_not_disturb {
+                    None => "Not available".to_string(),
+                    Some(on) => on_off(on),
+                },
+                quiet,
+                status.do_not_disturb.map(|on| Message::SetDoNotDisturb(!on)),
+                None,
+            ),
+            tile(
+                p,
+                icons::BELL,
+                "Notifications",
+                "See all".to_string(),
+                false,
+                Some(Message::OpenPage(QuickPage::Notifications)),
+                None,
             ),
         ]
         .spacing(space::SM),
@@ -1113,6 +1142,80 @@ fn sound_page(shell: &Shell) -> Element<'_, Message> {
         );
     }
     body = body.push(container(scrollable(list).height(iced::Length::Shrink)).max_height(300));
+    push_status(shell, body).into()
+}
+
+/// Notifications apps showed, newest first, with Do not disturb.
+fn notifications_page(shell: &Shell) -> Element<'_, Message> {
+    let p = shell.palette();
+    let muted = color(p.text_muted);
+    let mut body = Column::new()
+        .spacing(space::MD)
+        .push(page_header(p, "Notifications", None));
+    if let Some(quiet) = shell.status.do_not_disturb {
+        let mut words = column![text("Do not disturb").size(type_size::BODY)].spacing(2.0);
+        if quiet {
+            words = words.push(
+                text("No pop-ups; new notifications are only listed here.")
+                    .size(type_size::CAPTION)
+                    .color(muted),
+            );
+        }
+        body = body.push(
+            row![
+                icon(
+                    if quiet { icons::BELL_OFF } else { icons::BELL },
+                    18.0,
+                    color(p.text)
+                ),
+                words.width(Fill),
+                toggler(quiet).on_toggle(Message::SetDoNotDisturb).size(20.0),
+            ]
+            .spacing(space::MD)
+            .align_y(Alignment::Center),
+        );
+    }
+    if shell.notifications.is_empty() {
+        body = body.push(
+            text("No new notifications")
+                .size(type_size::CAPTION + 1.0)
+                .color(muted),
+        );
+        return push_status(shell, body).into();
+    }
+    let mut list = Column::new().spacing(space::SM);
+    for note in &shell.notifications {
+        let mut words = column![
+            text(note.app.clone()).size(type_size::CAPTION).color(muted),
+            text(note.summary.clone()).size(type_size::BODY).font(MEDIUM),
+        ]
+        .spacing(2.0)
+        .width(Fill);
+        if !note.body.is_empty() {
+            words = words.push(text(shortened(&note.body, 160)).size(type_size::CAPTION + 1.0));
+        }
+        list = list.push(
+            container(
+                row![
+                    words,
+                    button(icon(icons::CLOSE, 14.0, muted))
+                        .padding(space::XS)
+                        .style(style::ghost(p, false, radius::CONTROL))
+                        .on_press(Message::ClearNotifications(vec![note.id])),
+                ]
+                .spacing(space::SM),
+            )
+            .width(Fill)
+            .padding([space::SM, space::MD])
+            .style(move |_| style::card(p)),
+        );
+    }
+    body = body.push(container(scrollable(list).height(iced::Length::Shrink)).max_height(360));
+    let all: Vec<u32> = shell.notifications.iter().map(|n| n.id).collect();
+    body = body.push(row![
+        gap::horizontal(),
+        link_button(p, "Clear all", Message::ClearNotifications(all))
+    ]);
     push_status(shell, body).into()
 }
 

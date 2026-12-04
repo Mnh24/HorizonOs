@@ -184,6 +184,7 @@ starts by itself.
 | `Win+E` | File manager |
 | `Win+T` | Terminal |
 | `Win+L` | Lock the computer (type your password to come back) |
+| `Win+N` | Notifications, and Do not disturb |
 | `Print Screen` | Screenshot of the whole screen, saved in Pictures/Screenshots |
 | `Win+Shift+S` | Screenshot of an area you pick |
 | `Ctrl+Shift+Esc` | Task manager |

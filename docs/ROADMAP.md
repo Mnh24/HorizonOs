@@ -128,7 +128,7 @@ Chosen by the project owner, in this order. Each is a light Rust program
 1. [ ] Public download repository (`Mnh24/horizonos-releases`) for images and updates
 2. [x] Lock screen (`Win+L`), Sleep and Sign out in the Start menu
    - [ ] Our own lock and sign-in screens (clock, picture, user list) instead of swaylock
-3. [ ] Notifications: pop-ups and a notification centre with Do not disturb
+3. [x] Notifications: pop-ups (mako, in HorizonOS style) and a list with Do not disturb in quick settings (`Win+N`)
 4. [ ] Settings app: display, Wi-Fi, Bluetooth, sound, theme and accent, wallpaper, users, updates, default apps
 5. [ ] Task View (`Win+Tab`, three fingers up), `Alt+Tab` with previews, virtual desktops
 6. [ ] Desktop icons, desktop right-click menu, wallpaper choice

@@ -97,6 +97,16 @@ pub fn panel(p: Palette) -> container::Style {
     }
 }
 
+/// A notification in the list: a quiet box on the glass.
+pub fn card(p: Palette) -> container::Style {
+    container::Style {
+        text_color: Some(color(p.text)),
+        background: Some(on_glass(p, p.surface_alt).into()),
+        border: border::rounded(radius::CONTROL + 2.0),
+        ..container::Style::default()
+    }
+}
+
 pub fn divider(p: Palette) -> container::Style {
     container::Style::default().background(on_glass(p, p.border))
 }

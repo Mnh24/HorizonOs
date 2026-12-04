@@ -101,6 +101,7 @@ file_permissions=(
   ["/usr/local/bin/horizon-install-window"]="0:0:755"
   ["/usr/local/bin/horizon-update"]="0:0:755"
   ["/usr/local/bin/horizon-lock"]="0:0:755"
+  ["/usr/local/bin/horizon-notifications"]="0:0:755"
 )
 PERMISSIONS
 

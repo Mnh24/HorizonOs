@@ -1,0 +1,6 @@
+# Started when an app shows a notification and mako is not running yet;
+# this copy (found before /usr/share) uses the HorizonOS style.
+[D-BUS Service]
+Name=org.freedesktop.Notifications
+Exec=/usr/local/bin/horizon-notifications
+SystemdService=mako.service

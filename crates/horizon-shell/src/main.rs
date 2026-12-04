@@ -25,7 +25,7 @@ use chrono::{DateTime, Local};
 use horizon_core::apps::{self, App};
 use horizon_core::catalog::Catalog;
 use horizon_core::config::Config;
-use horizon_core::system::{self, BluetoothDevice, Security, SoundOutput, Status, WifiNetwork};
+use horizon_core::system::{self, BluetoothDevice, Notification, Security, SoundOutput, Status, WifiNetwork};
 use horizon_core::theme::{self, Mode, Palette, Scheme};
 use iced::keyboard::{self, key::Named, Key};
 use iced::widget::{image, operation, svg};
@@ -175,6 +175,9 @@ enum Panel {
     Quick,
     /// A short message for the user, such as a launch failure.
     Notice,
+    /// Only asked for (Win+N): quick settings open at the Notifications
+    /// page, so the shell's panel is then `Quick`.
+    Notifications,
 }
 
 /// Ways to end the session from the Start menu.
@@ -277,6 +280,10 @@ enum Message {
     BluetoothMore,
     SoundOutputsRead(Vec<SoundOutput>),
     SetSoundOutput(u32),
+    NotificationsRead(Vec<Notification>),
+    SetDoNotDisturb(bool),
+    /// Remove these notifications from the list.
+    ClearNotifications(Vec<u32>),
     /// Text typed while the Start menu is open and its search field does not
     /// have the keyboard yet: it goes into the search field.
     TypeAhead(String),
@@ -295,6 +302,7 @@ pub enum QuickPage {
     Wifi,
     Bluetooth,
     Sound,
+    Notifications,
 }
 
 /// One taskbar button: a pinned app, or an app that is not pinned but has
@@ -340,6 +348,8 @@ struct Shell {
     page: QuickPage,
     /// Whether the Start menu shows Sleep, Sign out, Restart and Shut down.
     power_menu: bool,
+    /// Notifications on the Notifications page, newest first.
+    notifications: Vec<Notification>,
     networks: Vec<WifiNetwork>,
     /// The network chosen in the list: its buttons and password field show.
     picked: Option<String>,
@@ -414,6 +424,7 @@ impl Shell {
             adjusting: false,
             page: QuickPage::Main,
             power_menu: false,
+            notifications: Vec::new(),
             wifi_problem: None,
             bluetooth_devices: Vec::new(),
             bluetooth_scanning: false,
@@ -723,6 +734,7 @@ impl Shell {
                 Task::batch([read, scan])
             }
             QuickPage::Sound => background(system::sound_outputs).map(Message::SoundOutputsRead),
+            QuickPage::Notifications => background(system::notifications).map(Message::NotificationsRead),
         }
     }
 
@@ -932,6 +944,17 @@ impl Shell {
                 Err(problem) => self.problem = Some(format!("Could not open Bluetooth settings: {problem}")),
             },
             Message::SoundOutputsRead(outputs) => self.sound_outputs = outputs,
+            Message::NotificationsRead(list) => self.notifications = list,
+            Message::SetDoNotDisturb(on) => {
+                if let Some(quiet) = self.status.do_not_disturb.as_mut() {
+                    *quiet = on;
+                }
+                return self.apply(move || system::set_do_not_disturb(on));
+            }
+            Message::ClearNotifications(ids) => {
+                self.notifications.retain(|n| !ids.contains(&n.id));
+                return self.apply(move || system::clear_notifications(&ids));
+            }
             Message::SetSoundOutput(id) => {
                 for output in &mut self.sound_outputs {
                     output.default = output.id == id;
@@ -962,6 +985,13 @@ impl Shell {
                     None if self.apps.is_empty() => self.set_catalog(&Catalog::default()),
                     None => {}
                 }
+            }
+            Message::Toggle(Panel::Notifications) => {
+                if self.panel == Panel::Quick && self.page == QuickPage::Notifications {
+                    return self.open(Panel::None);
+                }
+                let open = self.open(Panel::Quick);
+                return open.chain(self.open_page(QuickPage::Notifications));
             }
             Message::Toggle(panel) => {
                 let next = if self.panel == panel { Panel::None } else { panel };

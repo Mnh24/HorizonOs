@@ -90,6 +90,9 @@ impl Horizon {
                                     Keysym::e | Keysym::E => Some(Shortcut::Run("thunar")),
                                     Keysym::t | Keysym::T => Some(Shortcut::Run("foot")),
                                     Keysym::l | Keysym::L => Some(Shortcut::Lock),
+                                    Keysym::n | Keysym::N => {
+                                        Some(Shortcut::Run("horizon-shell --toggle notifications"))
+                                    }
                                     _ => None,
                                 };
                                 if let Some(shortcut) = shortcut {

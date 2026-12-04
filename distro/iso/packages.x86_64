@@ -68,6 +68,8 @@ noto-fonts
 # Apps
 foot
 swaylock
+mako
+libnotify
 thunar
 thunar-archive-plugin
 tumbler

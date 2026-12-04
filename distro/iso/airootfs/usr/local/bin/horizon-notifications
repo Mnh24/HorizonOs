@@ -1,0 +1,8 @@
+#!/bin/sh
+# Starts mako, which shows apps' notifications, in the HorizonOS style
+# (/etc/xdg/mako/config) unless the user made their own mako config.
+config=${XDG_CONFIG_HOME:-$HOME/.config}/mako/config
+if [ -r "$config" ] || [ -r "$HOME/.mako/config" ]; then
+    exec mako "$@"
+fi
+exec mako -c /etc/xdg/mako/config "$@"

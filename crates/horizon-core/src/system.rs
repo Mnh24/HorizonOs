@@ -8,7 +8,7 @@
 //! can be tested without the tools.
 
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -33,6 +33,8 @@ pub struct Status {
     /// Whether Bluetooth is on. `None` without a Bluetooth adapter.
     pub bluetooth: Option<bool>,
     pub battery: Option<Battery>,
+    /// Whether notification pop-ups are hidden. `None` without mako.
+    pub do_not_disturb: Option<bool>,
 }
 
 /// How the computer is connected to a network.
@@ -109,6 +111,7 @@ pub fn status() -> Status {
             .ok()
             .and_then(|text| parse_bluetooth_powered(&text)),
         battery: battery(Path::new("/sys/class/power_supply")),
+        do_not_disturb: do_not_disturb(),
     }
 }
 
@@ -391,6 +394,80 @@ pub fn set_bluetooth(on: bool) -> Result<(), String> {
 }
 
 /// Runs a tool with the default time limit and returns what it printed.
+/// A notification an app showed (through `mako`, the pop-up program).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct Notification {
+    pub id: u32,
+    #[serde(rename = "app_name", default)]
+    pub app: String,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub body: String,
+}
+
+/// The mako mode that hides pop-ups. They still go to the list.
+const DO_NOT_DISTURB: &str = "do-not-disturb";
+
+/// Whether pop-ups are hidden. `None` when mako is not running.
+pub fn do_not_disturb() -> Option<bool> {
+    run(&["makoctl", "mode"])
+        .ok()
+        .map(|text| text.lines().any(|mode| mode.trim() == DO_NOT_DISTURB))
+}
+
+pub fn set_do_not_disturb(on: bool) -> Result<(), String> {
+    run(&["makoctl", "mode", if on { "-a" } else { "-r" }, DO_NOT_DISTURB]).map(drop)
+}
+
+/// The file that lists notifications the user cleared from the list (mako
+/// keeps them in its history). It lasts until the computer restarts.
+fn cleared_file() -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join("horizon-notifications-cleared"))
+}
+
+fn cleared() -> Vec<u32> {
+    cleared_file()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .map(|text| text.split_whitespace().filter_map(|id| id.parse().ok()).collect())
+        .unwrap_or_default()
+}
+
+/// Notifications, newest first: those on screen and those that went away,
+/// except the ones the user cleared.
+pub fn notifications() -> Vec<Notification> {
+    let mut all = Vec::new();
+    for which in ["list", "history"] {
+        if let Ok(text) = run(&["makoctl", which, "-j"]) {
+            all.extend(parse_notifications(&text));
+        }
+    }
+    let cleared = cleared();
+    all.retain(|n| !cleared.contains(&n.id));
+    all.sort_by_key(|n| std::cmp::Reverse(n.id));
+    all.dedup_by_key(|n| n.id);
+    all
+}
+
+fn parse_notifications(json: &str) -> Vec<Notification> {
+    serde_json::from_str(json).unwrap_or_default()
+}
+
+/// Removes notifications from the list (and from the screen).
+pub fn clear_notifications(ids: &[u32]) -> Result<(), String> {
+    let path = cleared_file().ok_or("XDG_RUNTIME_DIR is not set")?;
+    let mut all = cleared();
+    all.extend(ids);
+    all.sort_unstable();
+    all.dedup();
+    let text: Vec<String> = all.iter().map(u32::to_string).collect();
+    crate::write_atomic(&path, &text.join("\n")).map_err(|e| e.to_string())?;
+    for id in ids {
+        let _ = run(&["makoctl", "dismiss", "--no-history", "-n", &id.to_string()]);
+    }
+    Ok(())
+}
+
 fn run(command: &[&str]) -> Result<String, String> {
     run_for(command, TIME_LIMIT)
 }
@@ -583,6 +660,18 @@ fn battery(dir: &Path) -> Option<Battery> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_mako_notifications() {
+        let json = r#"[{"id": 3, "app_name": "Firefox", "app_icon": null, "summary": "Download finished",
+            "body": "report.pdf", "urgency": "normal", "actions": {}}]"#;
+        let list = parse_notifications(json);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, 3);
+        assert_eq!(list[0].app, "Firefox");
+        assert_eq!(list[0].summary, "Download finished");
+        assert!(parse_notifications("not json").is_empty());
+    }
+
     #[test]
     fn reads_sound_outputs() {
         let text = "PipeWire 'pipewire-0' [1.2.7]\n \u{2514}\u{2500} Clients:\n        33. WirePlumber\n\nAudio\n \u{251c}\u{2500} Devices:\n \u{2502}      45. Built-in Audio                      [alsa]\n \u{2502}\n \u{251c}\u{2500} Sinks:\n \u{2502}  *   48. Built-in Audio Analog Stereo        [vol: 0.40]\n \u{2502}      52. HDMI / DisplayPort 1 Output         [vol: 1.00 MUTED]\n \u{2502}\n \u{251c}\u{2500} Sources:\n \u{2502}  *   49. Built-in Audio Analog Stereo        [vol: 1.00]\n\nVideo\n \u{251c}\u{2500} Sinks:\n \u{2502}      70. Not audio\n";

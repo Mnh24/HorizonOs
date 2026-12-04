@@ -21,6 +21,7 @@ fn name(panel: Panel) -> &'static str {
     match panel {
         Panel::Start => "start",
         Panel::Quick => "quick",
+        Panel::Notifications => "notifications",
         Panel::None | Panel::Notice => "",
     }
 }
@@ -30,6 +31,7 @@ pub fn parse(word: &str) -> Option<Panel> {
     match word.trim() {
         "start" => Some(Panel::Start),
         "quick" => Some(Panel::Quick),
+        "notifications" => Some(Panel::Notifications),
         _ => None,
     }
 }

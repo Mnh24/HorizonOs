@@ -30,6 +30,8 @@ const DEFAULT_WELCOME: &str = "horizon-welcome --startup";
 /// Locks the screen whenever the computer is about to sleep (lid closed,
 /// Start menu > Sleep). Runs for the whole session.
 const LOCK_ON_SLEEP: &[&str] = &["horizon-lock", "--on-sleep"];
+/// Shows apps' notifications (configured in /etc/xdg/mako/config).
+const NOTIFICATIONS: &[&str] = &["horizon-notifications"];
 
 /// Generous on purpose: on an old PC with a cold hard drive, loading the
 /// window manager and the graphics drivers alone can take over 15 seconds.
@@ -89,7 +91,19 @@ fn run() -> Result<ExitCode, String> {
         return Err(format!("no compositor could start ({})", problems.join("; ")));
     };
     env::set_var("WAYLAND_DISPLAY", &socket);
+    // Programs started by D-Bus and systemd (notifications, file pickers)
+    // need to know which display to use.
+    let _ = Command::new("dbus-update-activation-environment")
+        .args([
+            "--systemd",
+            "WAYLAND_DISPLAY",
+            "XDG_CURRENT_DESKTOP",
+            "XDG_SESSION_TYPE",
+        ])
+        .status();
 
+    let notifications: Vec<String> = NOTIFICATIONS.iter().map(|s| s.to_string()).collect();
+    let mut notifications = spawn(&notifications).ok();
     let mut shell = spawn(&shell_command).ok();
     if shell.is_none() {
         eprintln!("horizon-session: could not start the shell; the session continues without it");
@@ -142,6 +156,10 @@ fn run() -> Result<ExitCode, String> {
     if let Some(mut shell) = shell {
         let _ = shell.kill();
         let _ = shell.wait();
+    }
+    if let Some(mut child) = notifications.take() {
+        let _ = child.kill();
+        let _ = child.wait();
     }
     if let Some(mut helper) = lock_on_sleep {
         let group = format!("-{}", helper.id());

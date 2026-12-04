@@ -57,6 +57,15 @@ icon!(
     r#"<path d="M9 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4"/><path d="M16 16l4-4-4-4"/><path d="M20 12H9"/>"#
 );
 icon!(
+    BELL,
+    r#"<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>"#
+);
+icon!(
+    BELL_OFF,
+    r#"<path d="M8.5 5.6A6 6 0 0 1 18 11v4"/><path d="M6 11v5l-1.5 2H17"/><path d="M10 20.5a2 2 0 0 0 4 0"/><path d="M3 3l18 18"/>"#
+);
+icon!(CLOSE, r#"<path d="M6 6l12 12"/><path d="M18 6L6 18"/>"#);
+icon!(
     RESTART,
     r#"<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>"#
 );
