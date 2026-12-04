@@ -150,7 +150,7 @@ impl Hardware {
                         waiting: false,
                     },
                 );
-                state.needs_redraw = true;
+                state.redraw();
             }
             Err(problem) => {
                 eprintln!("horizon-comp: could not use screen {name}: {problem}");
@@ -162,7 +162,7 @@ impl Hardware {
     fn disconnect(&mut self, state: &mut Horizon, crtc: crtc::Handle) {
         if let Some(gone) = self.screens.remove(&crtc) {
             state.space.unmap_output(&gone.output);
-            state.needs_redraw = true;
+            state.redraw();
         }
     }
 
@@ -219,6 +219,7 @@ impl Hardware {
         }
         if drew || saved.is_some() {
             state.needs_redraw = false;
+            state.scene_changed = false;
         }
         if let Some(saved) = saved {
             crate::backend::save_screenshots(state, saved);
@@ -381,6 +382,10 @@ pub fn run(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> {
 
     let mut frames = Frames::new(&mut renderer);
     frames.draw_cursor = true;
+    if software && std::env::var("HORIZON_BLUR").as_deref() != Ok("1") {
+        eprintln!("horizon-comp: frosted glass is off: no graphics card driver (HORIZON_BLUR=1 turns it on)");
+        frames.turn_off_blur();
+    }
     let blur = frames.blur_enabled();
     // Without a real GPU, screen buffers must use the plain linear memory
     // layout: simple display adapters (and most virtual machines) cannot
@@ -486,7 +491,7 @@ pub fn run(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> {
                     for output in state.space.outputs().cloned().collect::<Vec<_>>() {
                         layer_map_for_output(&output).arrange();
                     }
-                    state.needs_redraw = true;
+                    state.redraw();
                 }
             }
         })

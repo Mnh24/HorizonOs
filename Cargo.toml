@@ -4,7 +4,7 @@ exclude = ["vendor"]
 members = ["crates/horizon-core", "crates/horizon-shell", "crates/horizon-session", "crates/horizon-welcome", "crates/horizon-comp", "crates/horizon-ui", "crates/horizon-updates", "crates/horizon-settings", "crates/horizon-store", "crates/horizon-clipboard"]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 repository = "https://github.com/mnh24/horizonos"
 

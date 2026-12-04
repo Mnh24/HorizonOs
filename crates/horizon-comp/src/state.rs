@@ -99,6 +99,10 @@ pub struct Horizon {
 
     /// Set whenever something on screen may have changed.
     pub needs_redraw: bool,
+    /// Something other than the pointer changed since the last frame, so
+    /// the windows and the frosted glass must be drawn again. Pointer moves
+    /// alone reuse the last drawing, which is much cheaper.
+    pub scene_changed: bool,
     /// Where the next new window opens, so windows cascade.
     next_window_offset: i32,
     /// The window that had the keyboard before a layer surface (the Start
@@ -199,6 +203,7 @@ impl Horizon {
             minimized: Vec::new(),
             seat,
             needs_redraw: true,
+            scene_changed: true,
             next_window_offset: 0,
             focus_before_layer: None,
             screenshots: Vec::new(),
@@ -252,6 +257,12 @@ impl Horizon {
     }
 
     /// Gives `window` the keyboard and brings it to the front.
+    /// Asks for a new frame because something on screen changed.
+    pub fn redraw(&mut self) {
+        self.needs_redraw = true;
+        self.scene_changed = true;
+    }
+
     pub fn focus_window(&mut self, window: Option<&Window>) {
         if self.lock.locked {
             // New windows wait behind the lock screen.
@@ -280,7 +291,7 @@ impl Horizon {
         } else {
             self.keyboard().set_focus(self, surface, serial);
         }
-        self.needs_redraw = true;
+        self.redraw();
         self.announce_windows();
     }
 
@@ -385,7 +396,7 @@ impl CompositorHandler for Horizon {
 
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
-        self.needs_redraw = true;
+        self.redraw();
 
         if !is_sync_subsurface(surface) {
             let mut root = surface.clone();
@@ -640,7 +651,7 @@ impl WlrLayerShellHandler for Horizon {
         if let Err(problem) = layers.map_layer(&LayerSurface::new(surface, namespace)) {
             eprintln!("horizon-comp: could not show a panel: {problem}");
         }
-        self.needs_redraw = true;
+        self.redraw();
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
@@ -651,7 +662,7 @@ impl WlrLayerShellHandler for Horizon {
                 layers.unmap_layer(&layer);
             }
         }
-        self.needs_redraw = true;
+        self.redraw();
         self.update_layer_focus();
     }
 }
@@ -667,7 +678,7 @@ impl SeatHandler for Horizon {
 
     fn cursor_image(&mut self, _: &Seat<Self>, image: CursorImageStatus) {
         self.cursor = image;
-        self.needs_redraw = true;
+        self.redraw();
     }
 
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {

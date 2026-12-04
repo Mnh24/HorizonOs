@@ -67,7 +67,6 @@ fn wallpaper(shell: &Shell) -> Element<'_, Message> {
     };
     let icons = iced::widget::responsive(move |size| desktop_layer(shell, size));
     let layer = mouse_area(icons)
-        .on_move(Message::DesktopPointer)
         .on_press(Message::DesktopClick)
         .on_right_press(Message::DesktopMenu);
     stack![background, layer].into()

@@ -63,6 +63,10 @@ pub struct Frames {
     /// Whether to draw the pointer: on real screens, but not in a window
     /// (the host desktop draws one) or off screen.
     pub draw_cursor: bool,
+    /// The last drawn scene (with its glass) and the screen it was for.
+    /// When only the pointer moved, it is shown again instead of drawing
+    /// every window and the blur once more.
+    last_scene: Option<(String, GlesTexture)>,
 }
 
 impl Frames {
@@ -94,7 +98,15 @@ impl Frames {
             blur_enabled,
             arrow: crate::cursor::arrow(),
             draw_cursor: false,
+            last_scene: None,
         }
+    }
+
+    /// Turns frosted glass off: without a graphics card the processor would
+    /// blur the screen for every frame, which makes everything slow.
+    pub fn turn_off_blur(&mut self) {
+        self.blur = None;
+        self.blur_enabled = false;
     }
 
     /// Whether frosted glass is available, for telling the shell.
@@ -203,7 +215,6 @@ impl Frames {
             }
             return Ok(frame);
         }
-        let (mut scene, composite) = self.textures(renderer, size)?;
 
         // Panels above and below the windows, and which of them are glass.
         let layers = layer_map_for_output(output);
@@ -227,6 +238,21 @@ impl Frames {
             }
         }
         drop(layers);
+
+        let name = output.name();
+        if !state.scene_changed {
+            if let Some((_, texture)) = self
+                .last_scene
+                .as_ref()
+                .filter(|(n, t)| *n == name && t.size() == (size.w, size.h).into())
+            {
+                let mut frame = self.cursor(state, renderer, output);
+                frame.extend(above);
+                frame.push(FrameElement::Texture(texture_element(renderer, texture.clone())));
+                return Ok(frame);
+            }
+        }
+        let (mut scene, composite) = self.textures(renderer, size)?;
 
         // The scene: windows (front first), then the panels below them.
         let mut scene_elements: Vec<FrameElement> = Vec::new();
@@ -274,6 +300,7 @@ impl Frames {
                 .map_err(|e| e.to_string())?,
             None => {
                 // Without blur the composite is not used: draw the scene.
+                self.last_scene = Some((name, scene.clone()));
                 let mut frame = self.cursor(state, renderer, output);
                 frame.extend(above);
                 frame.push(FrameElement::Texture(texture_element(renderer, scene)));
@@ -281,6 +308,7 @@ impl Frames {
             }
         }
 
+        self.last_scene = Some((name, composite.clone()));
         let mut frame = self.cursor(state, renderer, output);
         frame.extend(above);
         frame.push(FrameElement::Texture(texture_element(renderer, composite)));

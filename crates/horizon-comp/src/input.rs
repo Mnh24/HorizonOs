@@ -147,7 +147,7 @@ impl Horizon {
                     },
                 );
                 pointer.frame(self);
-                self.needs_redraw = true;
+                self.pointer_moved(&pointer);
             }
             InputEvent::PointerMotionAbsolute { event } => {
                 let Some(output) = self.output() else {
@@ -169,7 +169,7 @@ impl Horizon {
                     },
                 );
                 pointer.frame(self);
-                self.needs_redraw = true;
+                self.pointer_moved(&pointer);
             }
             InputEvent::PointerButton { event } => {
                 let pointer = self.seat.get_pointer().expect("a pointer is added at start");
@@ -348,7 +348,7 @@ impl Horizon {
                     if std::fs::create_dir_all(&dir).is_ok() {
                         let name = format!("Screenshot {}.png", crate::timestamp());
                         self.screenshots.push((dir.join(name), None));
-                        self.needs_redraw = true;
+                        self.redraw();
                     }
                 }
             }
@@ -372,4 +372,16 @@ fn ask_shell(panel: &str) -> bool {
     std::os::unix::net::UnixStream::connect(socket)
         .and_then(|mut stream| writeln!(stream, "{panel}"))
         .is_ok()
+}
+
+impl Horizon {
+    /// A frame for a pointer move. Only the pointer is drawn again, unless a
+    /// window is being moved or resized with it.
+    fn pointer_moved(&mut self, pointer: &smithay::input::pointer::PointerHandle<Self>) {
+        if pointer.is_grabbed() {
+            self.redraw();
+        } else {
+            self.needs_redraw = true;
+        }
+    }
 }

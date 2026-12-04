@@ -162,6 +162,7 @@ pub fn headless(size: (i32, i32), after_start: impl FnOnce(&Horizon, bool)) -> R
                     }
                     Err(problem) => Some(Err(problem.to_string())),
                 };
+                state.scene_changed = false;
                 after_frame(state, &output, saved);
             }
             TimeoutAction::ToDuration(FRAME)
@@ -197,7 +198,7 @@ pub fn windowed(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> 
                 };
                 output.change_current_state(Some(mode), None, None, None);
                 layer_map_for_output(&output).arrange();
-                state.needs_redraw = true;
+                state.redraw();
             }
             WinitEvent::Input(event) => state.process_input(event),
             WinitEvent::Redraw => {
@@ -220,6 +221,7 @@ pub fn windowed(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> 
                     if let Err(problem) = backend.submit(Some(&[damage])) {
                         eprintln!("horizon-comp: a frame could not be shown: {problem}");
                     }
+                    state.scene_changed = false;
                     after_frame(state, &output, saved);
                 }
                 backend.window().request_redraw();

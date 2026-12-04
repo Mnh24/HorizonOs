@@ -19,7 +19,7 @@ on a PC erases the whole disk you choose.
 ## How to install
 
 The full guide, with pictures, is
-[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.2.1/docs/INSTALL.md).
+[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.2.2/docs/INSTALL.md).
 
 **Virtual machine (VirtualBox)**
 
@@ -69,6 +69,14 @@ now**. A downloaded update file in *Downloads* is listed in the same window.
 New features in 0.2.x need a few Arch packages (swaylock, mako, flatpak,
 GParted, GNOME Disks). The update installs them when the computer is online;
 if it was offline, run HorizonOS Update again later.
+
+## New in 0.2.2
+
+- **Smoother and faster**: the desktop no longer redraws the whole screen
+  every second or for every mouse move over the desktop. When the pointer
+  moves, only the pointer is drawn again. On computers without a working
+  graphics driver, frosted glass turns itself off, because blurring on the
+  processor slowed everything down.
 
 ## New in 0.2.1
 

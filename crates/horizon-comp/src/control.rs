@@ -53,7 +53,7 @@ fn handle(state: &mut Horizon, stream: UnixStream) {
     match line.trim().split_once(' ') {
         Some(("screenshot", path)) if !path.is_empty() => {
             state.screenshots.push((PathBuf::from(path), Some(reply)));
-            state.needs_redraw = true;
+            state.redraw();
         }
         None if line.trim() == "quit" => {
             let _ = writeln!(reply, "ok");

@@ -130,7 +130,7 @@ impl Horizon {
             SwipeAction::NextWindow => self.shortcut(Shortcut::NextWindow),
             SwipeAction::PreviousWindow => self.previous_window(),
         }
-        self.needs_redraw = true;
+        self.redraw();
     }
 
     /// Minimises every window, remembering them for [`Self::bring_back`].

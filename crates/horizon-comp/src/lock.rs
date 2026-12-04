@@ -49,7 +49,7 @@ impl Horizon {
             .and_then(|output| self.lock.surface_on(&output).cloned());
         self.keyboard()
             .set_focus(self, surface, SERIAL_COUNTER.next_serial());
-        self.needs_redraw = true;
+        self.redraw();
     }
 }
 
@@ -78,7 +78,7 @@ impl SessionLockHandler for Horizon {
             );
             pointer.frame(self);
         }
-        self.needs_redraw = true;
+        self.redraw();
         // From here on, frames show only the lock screen (or nothing).
         confirmation.lock();
     }

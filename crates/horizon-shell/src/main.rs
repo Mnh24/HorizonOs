@@ -255,10 +255,6 @@ impl Power {
 
 /// The text field for a Wi-Fi password in quick settings.
 const PASSWORD_ID: &str = "wifi-password";
-/// How often the Desktop folder is read again, in seconds.
-const DESKTOP_EVERY: u32 = 3;
-/// How often the network, sound and battery state is read again, in seconds.
-const STATUS_EVERY: u32 = 10;
 
 /// An app's own icon, loaded from the icon directories.
 enum AppIcon {
@@ -270,6 +266,8 @@ enum AppIcon {
 #[derive(Debug, Clone)]
 enum Message {
     Tick,
+    /// The watcher read the system state and it differs from before.
+    StatusChanged(Status),
     /// Session mode: a surface is ready to be drawn on and take input.
     SurfaceOpened(window::Id),
     /// The background scan finished. `None` means the cache was up to date.
@@ -295,8 +293,6 @@ enum Message {
     Run(&'static [&'static str]),
     /// The power button in the Start menu: show or hide its choices.
     TogglePowerMenu,
-    /// The pointer moved over the desktop (for where its menu opens).
-    DesktopPointer(iced::Point),
     /// A click on the empty desktop: unselect, close the menu.
     DesktopClick,
     DesktopSelect(usize),
@@ -397,8 +393,6 @@ struct Shell {
     status: Status,
     /// True while a background read of `status` is running.
     reading_status: bool,
-    /// Seconds since `status` was last read.
-    status_age: u32,
     /// Slider positions, 0 to 100. They follow `status` except while the
     /// user is dragging them.
     volume: f32,
@@ -414,9 +408,6 @@ struct Shell {
     desktop_selected: Option<usize>,
     /// Where the desktop's right-click menu is open.
     desktop_menu: Option<iced::Point>,
-    desktop_pointer: iced::Point,
-    /// Seconds since the Desktop folder was read.
-    desktop_age: u32,
     /// The user's wallpaper picture, loaded.
     wallpaper_image: Option<(PathBuf, image::Handle)>,
     /// Notifications on the Notifications page, newest first.
@@ -494,7 +485,6 @@ impl Shell {
             selected: 0,
             status: Status::default(),
             reading_status: true,
-            status_age: 0,
             volume: 0.0,
             brightness: 0.0,
             adjusting: false,
@@ -505,8 +495,6 @@ impl Shell {
             desktop_items: Vec::new(),
             desktop_selected: None,
             desktop_menu: None,
-            desktop_pointer: iced::Point::ORIGIN,
-            desktop_age: DESKTOP_EVERY,
             wallpaper_image: None,
             wifi_problem: None,
             bluetooth_devices: Vec::new(),
@@ -548,6 +536,8 @@ impl Shell {
         } else {
             Panel::Notice
         };
+        shell.refresh_desktop();
+        shell.refresh_wallpaper();
         let task = Task::batch([
             wallpaper,
             shell.open(first_panel),
@@ -783,7 +773,6 @@ impl Shell {
             return Task::none();
         }
         self.reading_status = true;
-        self.status_age = 0;
         background(system::status).map(Message::StatusRead)
     }
 
@@ -891,7 +880,6 @@ impl Shell {
 
     /// Reads the Desktop folder again (a few small reads).
     fn refresh_desktop(&mut self) {
-        self.desktop_age = 0;
         let items = self
             .desktop_dir
             .as_deref()
@@ -959,19 +947,16 @@ impl Shell {
             Message::Tick => {
                 self.now = Local::now();
                 self.reload_config_if_changed();
-                self.desktop_age += 1;
-                if self.desktop_age >= DESKTOP_EVERY {
-                    self.refresh_desktop();
-                }
+                self.refresh_desktop();
                 self.refresh_scheme();
-                self.status_age += 1;
-                if self.status_age >= STATUS_EVERY {
-                    return self.read_status();
+            }
+            Message::StatusChanged(status) => {
+                if !self.reading_status {
+                    return self.update(Message::StatusRead(status));
                 }
             }
             Message::StatusRead(status) => {
                 self.reading_status = false;
-                self.status_age = 0;
                 if !self.adjusting {
                     if let Some(volume) = status.volume {
                         self.volume = volume.level * 100.0;
@@ -1295,7 +1280,6 @@ impl Shell {
                 }
             }
             Message::TogglePowerMenu => self.power_menu = !self.power_menu,
-            Message::DesktopPointer(at) => self.desktop_pointer = at,
             Message::DesktopClick => {
                 self.desktop_selected = None;
                 self.desktop_menu = None;
@@ -1311,7 +1295,7 @@ impl Shell {
                     }
                 }
             }
-            Message::DesktopMenu => self.desktop_menu = Some(self.desktop_pointer),
+            Message::DesktopMenu => self.desktop_menu = Some(pointer()),
             Message::DesktopAction(action) => return self.desktop_action(action),
             Message::Power(action) => {
                 let started = std::process::Command::new("sh")
@@ -1340,7 +1324,10 @@ impl Shell {
             windows,
             Subscription::run(toggle_requests),
             window::open_events().map(Message::SurfaceOpened),
-            iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
+            // Not a plain one-second timer: every message redraws every
+            // surface of the shell, and the compositor then redraws the
+            // whole screen. The watcher only speaks when something changed.
+            Subscription::run(watch_changes),
             // Not `keyboard::listen`: that skips keys a focused widget has
             // used, and the search field uses Escape to drop its focus.
             iced::event::listen_with(|event, status, _window| match event {
@@ -1352,6 +1339,10 @@ impl Shell {
                     let text = text.filter(|t| plain && !t.chars().any(char::is_control))?;
                     (status == iced::event::Status::Ignored).then(|| Message::TypeAhead(text.to_string()))
                 }),
+                iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
+                    remember_pointer(position);
+                    None
+                }
                 iced::Event::Keyboard(keyboard::Event::KeyReleased {
                     key: Key::Named(Named::Alt),
                     ..
@@ -1519,6 +1510,78 @@ fn sample_apps_catalog() -> Vec<App> {
         ..App::default()
     })
     .collect()
+}
+
+/// Where the pointer last was, for where the desktop menu opens. Kept here,
+/// not in a message: a message per pointer move would redraw the shell
+/// (and the whole screen) for every move.
+static POINTER: std::sync::Mutex<(f32, f32)> = std::sync::Mutex::new((0.0, 0.0));
+
+fn remember_pointer(at: iced::Point) {
+    if let Ok(mut pointer) = POINTER.lock() {
+        *pointer = (at.x, at.y);
+    }
+}
+
+fn pointer() -> iced::Point {
+    let (x, y) = POINTER.lock().map(|p| *p).unwrap_or_default();
+    iced::Point::new(x, y)
+}
+
+/// How often the watcher looks for changes.
+const WATCH_EVERY: Duration = Duration::from_secs(1);
+/// How often it reads the network, sound and battery state, in watch steps.
+const STATUS_STEPS: u32 = 15;
+
+/// Sends `Tick` only when something the shell shows may have changed: the
+/// clock's minute, the settings file or the Desktop folder; and
+/// `StatusChanged` when the system state differs from the last reading.
+fn watch_changes() -> impl iced::futures::Stream<Item = Message> {
+    use iced::futures::{SinkExt, StreamExt};
+
+    iced::stream::channel(8, async |mut output| {
+        let (sender, mut receiver) = iced::futures::channel::mpsc::unbounded();
+        std::thread::spawn(move || {
+            let config = Config::default_path();
+            let desktop = desktop::desktop_dir();
+            let stamp = || {
+                (
+                    Local::now().format("%Y-%m-%d %H:%M").to_string(),
+                    config.as_deref().and_then(modified),
+                    desktop.as_deref().and_then(modified),
+                )
+            };
+            let mut last = stamp();
+            let mut last_status: Option<Status> = None;
+            let mut step = 0;
+            loop {
+                std::thread::sleep(WATCH_EVERY);
+                let now = stamp();
+                if now != last {
+                    last = now;
+                    if sender.unbounded_send(Message::Tick).is_err() {
+                        return;
+                    }
+                }
+                step += 1;
+                if step >= STATUS_STEPS {
+                    step = 0;
+                    let status = system::status();
+                    if last_status.as_ref() != Some(&status) {
+                        last_status = Some(status.clone());
+                        if sender.unbounded_send(Message::StatusChanged(status)).is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+        });
+        while let Some(message) = receiver.next().await {
+            if output.send(message).await.is_err() {
+                break;
+            }
+        }
+    })
 }
 
 #[cfg(test)]
