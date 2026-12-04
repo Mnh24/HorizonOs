@@ -1,0 +1,10 @@
+[package]
+name = "horizon-store"
+description = "Software: the HorizonOS app store."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+horizon-core.workspace = true
+horizon-ui.workspace = true
+iced.workspace = true

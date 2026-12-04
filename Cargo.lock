@@ -1342,6 +1342,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "horizon-store"
+version = "0.1.1"
+dependencies = [
+ "horizon-core",
+ "horizon-ui",
+ "iced",
+]
+
+[[package]]
 name = "horizon-ui"
 version = "0.1.1"
 dependencies = [

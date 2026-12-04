@@ -30,6 +30,9 @@ const DEFAULT_WELCOME: &str = "horizon-welcome --startup";
 /// Locks the screen whenever the computer is about to sleep (lid closed,
 /// Start menu > Sleep). Runs for the whole session.
 const LOCK_ON_SLEEP: &[&str] = &["horizon-lock", "--on-sleep"];
+/// Asks for the user's password when an app needs to change the system
+/// (GParted, Disks, mounting a drive in Files). Without it those just fail.
+const PASSWORD_AGENT: &str = "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1";
 /// Shows apps' notifications (configured in /etc/xdg/mako/config).
 const NOTIFICATIONS: &[&str] = &["horizon-notifications"];
 
@@ -104,6 +107,7 @@ fn run() -> Result<ExitCode, String> {
 
     let notifications: Vec<String> = NOTIFICATIONS.iter().map(|s| s.to_string()).collect();
     let mut notifications = spawn(&notifications).ok();
+    let mut agent = spawn(&[PASSWORD_AGENT.to_string()]).ok();
     let mut shell = spawn(&shell_command).ok();
     if shell.is_none() {
         eprintln!("horizon-session: could not start the shell; the session continues without it");
@@ -157,7 +161,8 @@ fn run() -> Result<ExitCode, String> {
         let _ = shell.kill();
         let _ = shell.wait();
     }
-    if let Some(mut child) = notifications.take() {
+    for child in [notifications.take(), agent.take()].into_iter().flatten() {
+        let mut child = child;
         let _ = child.kill();
         let _ = child.wait();
     }

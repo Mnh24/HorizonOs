@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Software
+GenericName=App Store
+Comment=Find, install and remove apps
+Exec=horizon-store
+Icon=system-software-install
+Categories=System;PackageManager;
+Keywords=store;app store;install;apps;programs;software;flathub;remove;uninstall;

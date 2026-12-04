@@ -918,7 +918,17 @@ impl Settings {
                 .padding([space::XS, space::MD]),
             );
         }
-        block(p, "Default apps", list.into())
+        column![
+            block(p, "Default apps", list.into()),
+            card(
+                p,
+                "Install and remove apps",
+                Some("Find apps for work, school and fun."),
+                ui::secondary(p, "Open Software", Some(Message::Run(&["horizon-store"]))),
+            ),
+        ]
+        .spacing(space::MD)
+        .into()
     }
 
     fn accounts_page(&self, p: Palette) -> Element<'_, Message> {
@@ -1093,11 +1103,12 @@ impl Settings {
         .spacing(2.0);
         column![
             block(p, "This computer", facts.into()),
-            row![ui::secondary(
-                p,
-                "Task Manager",
-                Some(Message::Run(&["xfce4-taskmanager"]))
-            )],
+            row![
+                ui::secondary(p, "Task Manager", Some(Message::Run(&["xfce4-taskmanager"]))),
+                ui::secondary(p, "Disks", Some(Message::Run(&["gnome-disks"]))),
+                ui::secondary(p, "Partitions (GParted)", Some(Message::Run(&["gparted"]))),
+            ]
+            .spacing(space::SM),
         ]
         .spacing(space::MD)
         .into()

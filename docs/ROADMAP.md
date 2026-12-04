@@ -135,8 +135,8 @@ Chosen by the project owner, in this order. Each is a light Rust program
 6. [ ] Desktop icons, desktop right-click menu, wallpaper choice
 7. [ ] Clipboard history (`Win+V`), emoji picker (`Win+.`), snipping tool (`Win+Shift+S`)
 8. [ ] File Explorer: Quick access, This PC, drives, search, copy and move progress
-9. [ ] App Store: search, install and remove apps from Arch and Flathub
-10. [ ] Disk manager, complete rather than minimal: partitions (create, delete, resize, move, format, label, flags), mount options, disk health (SMART), speed test, disk images (create, restore, write to USB), secure erase
+9. [x] App Store (Software): popular apps, search, install and remove from Arch and Flathub; HorizonOS parts are protected
+10. [~] Disk manager: GParted and GNOME Disks are included now and cover the list; our own, in one window, is still planned. Complete rather than minimal: partitions (create, delete, resize, move, format, label, flags), mount options, disk health (SMART), speed test, disk images (create, restore, write to USB), secure erase
 
 ## Performance on hard drives
 
