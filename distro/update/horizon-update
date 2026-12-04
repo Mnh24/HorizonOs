@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+# HorizonOS Update.
+#
+#   horizon-update              check GitHub for a newer HorizonOS and install it,
+#                               then offer to update the apps and the rest of the system
+#   horizon-update FILE.tar.gz  install an update file downloaded by hand (no internet needed)
+#   horizon-update --check      only print the installed and the newest version
+#
+# An update file (horizonos-update-x86_64.tar.gz, attached to every release)
+# holds HorizonOS's own programs and settings files. Apps such as Firefox and
+# the Linux system itself are updated by pacman, Arch Linux's package manager.
+
+set -euo pipefail
+
+releases=https://github.com/Mnh24/HorizonOs/releases
+api=https://api.github.com/repos/Mnh24/HorizonOs
+bundle_name=horizonos-update-x86_64.tar.gz
+version_file=/usr/share/horizon/version
+
+installed_version() {
+    # 0.1.0 did not record its version.
+    if [ -r "$version_file" ]; then cat "$version_file"; else echo 0.1.0; fi
+}
+
+# The version of the newest release ("0.1.1"), from GitHub's API, or else
+# from the address GitHub forwards ".../releases/latest" to.
+newest_version() {
+    local tag url
+    tag=$(curl -fsSL -H 'Accept: application/vnd.github+json' "$api/releases/latest" 2>/dev/null |
+        sed -n 's/^ *"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' | head -n1) || true
+    if [ -n "$tag" ]; then
+        echo "$tag"
+        return 0
+    fi
+    url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$releases/latest") || return 1
+    case "$url" in */tag/v*) echo "${url##*/tag/v}" ;; *) return 1 ;; esac
+}
+
+# True when version $1 is newer than $2.
+is_newer() {
+    [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" = "$1" ]
+}
+
+# Keeps the window open at the end, so the result can be read.
+pause() {
+    if [ -t 0 ] && [ -z "${HORIZON_UPDATE_NO_PAUSE:-}" ]; then
+        echo
+        printf "Press Enter to close this window. "
+        read -r _ || true
+    fi
+}
+
+# Copies the files of an unpacked update (its files/ folder) onto the system.
+# Each file is written next to its place and then renamed over it, so
+# programs that are running (the desktop itself) keep working until restart.
+apply_unpacked() {
+    local dir=$1 version
+    if [ ! -f "$dir/VERSION" ] || [ ! -d "$dir/files" ]; then
+        echo "This is not a HorizonOS update file." >&2
+        return 1
+    fi
+    version=$(cat "$dir/VERSION")
+    echo "==> Installing HorizonOS $version"
+    (cd "$dir/files" && find . -type f -printf '%P\n') | while read -r path; do
+        local source="$dir/files/$path" target="/$path" mode=644
+        [ -x "$source" ] && mode=755
+        install -D -m "$mode" "$source" "$target.horizon-new"
+        mv -f "$target.horizon-new" "$target"
+    done
+    # Files that older versions had and this one does not.
+    if [ -f "$dir/REMOVED" ]; then
+        while read -r path; do
+            [ -n "$path" ] && rm -f "/$path"
+        done <"$dir/REMOVED"
+    fi
+    systemctl daemon-reload 2>/dev/null || true
+    udevadm control --reload 2>/dev/null || true
+    echo "$version" >"$version_file"
+    echo "HorizonOS $version is installed."
+}
+
+apply_file() {
+    local file=$1 tmp
+    tmp=$(mktemp -d)
+    if tar -xzf "$file" -C "$tmp" && apply_unpacked "$tmp/horizonos-update"; then
+        rm -rf "$tmp"
+    else
+        rm -rf "$tmp"
+        return 1
+    fi
+}
+
+update_system() {
+    echo
+    echo "Apps (Firefox, LibreOffice, ...) and the Linux system can be updated too."
+    echo "This downloads from the internet and can take a while."
+    read -r -p "Update them now? [Y/n]: " answer
+    case "${answer,,}" in n | no) return 0 ;; esac
+    # The signing keys first: old keys make the rest of the update fail.
+    pacman -Sy --needed --noconfirm archlinux-keyring
+    pacman -Su --noconfirm
+}
+
+offer_restart() {
+    echo
+    echo "Restart the computer to start using the update."
+    read -r -p "Restart now? [y/N]: " answer
+    case "${answer,,}" in y | yes) systemctl reboot ;; esac
+}
+
+main() {
+    if [ "${1:-}" = --check ]; then
+        echo "Installed: $(installed_version)"
+        echo "Newest:    $(newest_version || echo "unknown (no internet?)")"
+        return 0
+    fi
+    if [ "${1:-}" = --apply-dir ]; then
+        apply_unpacked "$2"
+        return
+    fi
+
+    if [ "$(id -u)" -ne 0 ]; then
+        exec sudo HORIZON_UPDATE_NO_PAUSE="${HORIZON_UPDATE_NO_PAUSE:-}" "$0" "$@"
+    fi
+    trap pause EXIT
+
+    echo "HorizonOS Update"
+    echo "================"
+    echo
+
+    if [ -n "${1:-}" ]; then
+        apply_file "$1"
+        offer_restart
+        return
+    fi
+
+    local current newest
+    current=$(installed_version)
+    echo "This computer has HorizonOS $current."
+    if ! newest=$(newest_version); then
+        echo "Could not reach GitHub. Check the internet connection, or download"
+        echo "$bundle_name from $releases"
+        echo "and run: horizon-update ~/Downloads/$bundle_name"
+        return 1
+    fi
+
+    local updated=no
+    if is_newer "$newest" "$current"; then
+        echo "HorizonOS $newest is available."
+        read -r -p "Install it? [Y/n]: " answer
+        case "${answer,,}" in
+            n | no) ;;
+            *)
+                local tmp
+                tmp=$(mktemp -d)
+                echo "==> Downloading"
+                curl -fL --progress-bar -o "$tmp/$bundle_name" "$releases/download/v$newest/$bundle_name"
+                curl -fsSL -o "$tmp/SHA256SUMS" "$releases/download/v$newest/SHA256SUMS"
+                (cd "$tmp" && grep " $bundle_name\$" SHA256SUMS | sha256sum -c --quiet) || {
+                    echo "The download is damaged. Nothing was changed; try again." >&2
+                    rm -rf "$tmp"
+                    return 1
+                }
+                apply_file "$tmp/$bundle_name"
+                rm -rf "$tmp"
+                updated=yes
+                ;;
+        esac
+    else
+        echo "HorizonOS is up to date."
+    fi
+
+    update_system
+    [ "$updated" = yes ] && offer_restart
+    return 0
+}
+
+main "$@"

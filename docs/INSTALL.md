@@ -103,13 +103,41 @@ network work.
 - **Internet by cable** works by itself. For **Wi-Fi**, click the network and
   sound icons at the bottom right, open **Wi-Fi networks**, pick your network
   and type its password.
-- **Updates**: open *Foot* and run `sudo pacman -Syu`.
+- **Updates**: see [Updating](#updating) below.
 - **Windows programs**: Wine is included. In *Thunar* (the file manager),
   right-click a `.exe` file and open it with *Wine Windows Program Loader*,
   or run `wine program.exe` in *Foot*. The first start takes a minute while
   Wine sets itself up. Many Windows programs work; not all do.
 
 ![Windows Notepad running through Wine](images/wine-notepad.png)
+
+## Updating
+
+**HorizonOS 0.1.1 and newer:** open the Start menu and choose **HorizonOS
+Update**. It checks GitHub for a newer HorizonOS, installs it, and offers to
+update the apps (Firefox, LibreOffice, ...) and the Linux system too. Restart
+when it asks.
+
+**Without internet on the computer:** on any computer, download
+`horizonos-update-x86_64.tar.gz` from the newest release on the **Releases**
+page, copy it to the HorizonOS computer (for example on a USB stick), and in
+*Foot* run:
+
+```sh
+horizon-update ~/Downloads/horizonos-update-x86_64.tar.gz
+```
+
+**From HorizonOS 0.1.0** (it has no HorizonOS Update yet): download
+`horizonos-update-x86_64.tar.gz` as above, then in *Foot* run:
+
+```sh
+cd ~/Downloads
+tar -xzf horizonos-update-x86_64.tar.gz
+sudo horizonos-update/install.sh
+```
+
+Type your password when asked and restart. After that, updates are in the
+Start menu.
 
 ## The Welcome window
 

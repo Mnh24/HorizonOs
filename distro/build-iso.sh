@@ -66,6 +66,9 @@ install -Dm755 "$repo/target/release/horizon-welcome" "$root/usr/bin/horizon-wel
 install -Dm755 "$repo/target/release/horizon-comp" "$root/usr/bin/horizon-comp"
 install -Dm644 "$repo/distro/labwc/rc.xml" "$root/usr/share/horizon/labwc/rc.xml"
 install -Dm644 "$repo/distro/iso/horizon-session.desktop" "$root/usr/share/wayland-sessions/horizon.desktop"
+install -Dm755 "$repo/distro/update/horizon-update" "$root/usr/local/bin/horizon-update"
+install -Dm644 "$repo/distro/update/horizon-update.desktop" "$root/usr/share/applications/horizon-update.desktop"
+sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml" >"$root/usr/share/horizon/version"
 echo horizon-live >"$root/etc/hostname"
 
 # Name, compression and file modes. zstd unpacks much faster than xz, which
@@ -93,6 +96,7 @@ file_permissions=(
   ["/usr/local/bin/horizon-install-gaming"]="0:0:755"
   ["/usr/local/bin/horizon-install"]="0:0:755"
   ["/usr/local/bin/horizon-install-window"]="0:0:755"
+  ["/usr/local/bin/horizon-update"]="0:0:755"
 )
 PERMISSIONS
 

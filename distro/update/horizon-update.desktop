@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=HorizonOS Update
+GenericName=Software Update
+Comment=Install the newest HorizonOS and update apps
+Exec=foot --title "HorizonOS Update" horizon-update
+Icon=system-software-update
+Categories=System;Settings;
+Keywords=update;upgrade;version;

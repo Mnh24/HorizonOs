@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Builds the HorizonOS update file, horizonos-update-x86_64.tar.gz, which
+# installed computers download (see update/horizon-update).
+#
+#   distro/build-update.sh OUTPUT_FOLDER
+#
+# It holds HorizonOS's own programs and settings files, never the live-image
+# or installer files, and never user settings.
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+out=${1:?usage: build-update.sh OUTPUT_FOLDER}
+version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")
+[ -n "$version" ] || { echo "No version in Cargo.toml" >&2; exit 1; }
+
+(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome -p horizon-comp)
+
+stage=$(mktemp -d)
+bundle=$stage/horizonos-update
+files=$bundle/files
+mkdir -p "$files"
+for program in horizon-shell horizon-session horizon-welcome horizon-comp; do
+    install -Dm755 "$repo/target/release/$program" "$files/usr/bin/$program"
+done
+install -Dm644 "$repo/distro/labwc/rc.xml" "$files/usr/share/horizon/labwc/rc.xml"
+install -Dm644 "$repo/distro/iso/horizon-session.desktop" "$files/usr/share/wayland-sessions/horizon.desktop"
+install -Dm755 "$repo/distro/update/horizon-update" "$files/usr/local/bin/horizon-update"
+install -Dm644 "$repo/distro/update/horizon-update.desktop" "$files/usr/share/applications/horizon-update.desktop"
+
+# System files shared with the install image; live-only ones stay out.
+airootfs=$repo/distro/iso/airootfs
+for path in \
+    etc/profile.d/zz-horizon-session.sh \
+    etc/sysctl.d/99-horizon-memory.conf \
+    etc/systemd/zram-generator.conf \
+    etc/udev/rules.d/60-horizon-io-scheduler.rules \
+    etc/xdg/mimeapps.list \
+    usr/local/bin/horizon-install-gaming \
+    usr/share/applications/horizon-welcome.desktop; do
+    mode=644
+    [ -x "$airootfs/$path" ] && mode=755
+    install -Dm"$mode" "$airootfs/$path" "$files/$path"
+done
+
+echo "$version" >"$bundle/VERSION"
+install -m755 "$repo/distro/update/install.sh" "$bundle/install.sh"
+: >"$bundle/REMOVED"
+
+mkdir -p "$out"
+tar -czf "$out/horizonos-update-x86_64.tar.gz" -C "$stage" horizonos-update
+rm -rf "$stage"
+ls -lh "$out/horizonos-update-x86_64.tar.gz"

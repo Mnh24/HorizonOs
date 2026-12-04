@@ -32,6 +32,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build the image
         run: distro/build-iso.sh "$PWD/out"
+      - name: Build the update file
+        run: distro/build-update.sh "$PWD/out"
       - name: Check the size and write the checksum
         run: |
           cd out
@@ -42,13 +44,14 @@ jobs:
             echo "The image is larger than GitHub allows for a release file (2 GiB)." >&2
             exit 1
           fi
-          sha256sum "$iso" > SHA256SUMS
+          sha256sum "$iso" horizonos-update-x86_64.tar.gz > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: horizonos-iso
           path: |
             out/*.iso
+            out/horizonos-update-x86_64.tar.gz
             out/SHA256SUMS
           compression-level: 0
           if-no-files-found: error
