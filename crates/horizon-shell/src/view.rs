@@ -836,7 +836,7 @@ fn wifi_page(shell: &Shell) -> Element<'_, Message> {
         }
         list = list.push(entry);
     }
-    body = body.push(scrollable(list).height(iced::Length::Shrink).height(320));
+    body = body.push(container(scrollable(list).height(iced::Length::Shrink)).max_height(320));
     push_status(shell, body).into()
 }
 
@@ -1006,7 +1006,7 @@ fn bluetooth_page(shell: &Shell) -> Element<'_, Message> {
                 .color(muted),
         );
     }
-    body = body.push(scrollable(list).height(iced::Length::Shrink).height(300));
+    body = body.push(container(scrollable(list).height(iced::Length::Shrink)).max_height(300));
 
     let searching: Element<'_, Message> = if shell.bluetooth_scanning {
         text("Looking for devices nearby\u{2026}")
@@ -1067,7 +1067,7 @@ fn sound_page(shell: &Shell) -> Element<'_, Message> {
             .on_press_maybe((!output.default && !shell.busy).then_some(Message::SetSoundOutput(output.id))),
         );
     }
-    body = body.push(scrollable(list).height(iced::Length::Shrink).height(300));
+    body = body.push(container(scrollable(list).height(iced::Length::Shrink)).max_height(300));
     push_status(shell, body).into()
 }
 
