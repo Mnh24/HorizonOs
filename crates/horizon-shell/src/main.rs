@@ -245,6 +245,8 @@ enum Message {
     CycleMode,
     ToggleGlass,
     Power(Power),
+    /// Start a HorizonOS program, such as Settings, and close the panel.
+    Run(&'static [&'static str]),
     /// The power button in the Start menu: show or hide its choices.
     TogglePowerMenu,
     /// The system state was read in the background.
@@ -320,6 +322,9 @@ struct Shell {
     /// Where `config` is saved. `None` when the mode came from `--mode`, so a
     /// one-off run never overwrites the user's choice.
     config_path: Option<PathBuf>,
+    /// When the config file last changed, to notice changes made in the
+    /// Settings app.
+    config_changed: Option<std::time::SystemTime>,
     apps: Vec<App>,
     /// True when no installed apps were found and `apps` is the sample set.
     sample_apps: bool,
@@ -404,6 +409,7 @@ impl Shell {
         let now = Local::now();
         let scheme = theme::resolve(config.appearance.mode, &config.appearance.schedule, now.time());
         let mut shell = Self {
+            config_changed: config_path.as_deref().and_then(modified),
             config,
             config_path,
             apps: Vec::new(),
@@ -757,10 +763,27 @@ impl Shell {
         }
     }
 
+    /// Picks up settings changed by another program (the Settings app).
+    fn reload_config_if_changed(&mut self) {
+        let Some(path) = self.config_path.clone() else {
+            return;
+        };
+        let changed = modified(&path);
+        if changed == self.config_changed {
+            return;
+        }
+        self.config_changed = changed;
+        if let Ok(config) = Config::load(&path) {
+            self.config = config;
+            self.refresh_scheme();
+        }
+    }
+
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Tick => {
                 self.now = Local::now();
+                self.reload_config_if_changed();
                 self.refresh_scheme();
                 self.status_age += 1;
                 if self.status_age >= STATUS_EVERY {
@@ -1015,6 +1038,13 @@ impl Shell {
                 }
             }
             Message::Launch(id) => return self.launch(&id),
+            Message::Run(command) => {
+                let started = std::process::Command::new(command[0]).args(&command[1..]).spawn();
+                if let Err(problem) = started {
+                    return self.notify(format!("Could not start {}: {problem}", command[0]));
+                }
+                return self.open(Panel::None);
+            }
             Message::CycleMode => {
                 self.config.appearance.mode = self.config.appearance.mode.next();
                 self.refresh_scheme();
@@ -1138,6 +1168,11 @@ fn toggle_requests() -> impl iced::futures::Stream<Item = Message> {
             }
         }
     })
+}
+
+/// When the file at `path` was last changed.
+fn modified(path: &std::path::Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
 /// Global keys. Ctrl+Space also opens the Start menu because, in preview mode,

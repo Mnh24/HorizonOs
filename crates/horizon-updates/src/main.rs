@@ -369,7 +369,7 @@ impl Updates {
         ]
         .spacing(space::MD);
         if self.wrong_password {
-            form = form.push(ui::problem(p, "Wrong password. Try again."));
+            form = form.push(ui::problem(p, horizon_core::settings::WRONG_PASSWORD));
         }
         form = form.push(
             row![

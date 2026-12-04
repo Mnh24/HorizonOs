@@ -20,7 +20,7 @@ releng=/usr/share/archiso/configs/releng
 [ -d "$releng" ] || { echo "archiso is not installed." >&2; exit 1; }
 
 echo "==> Building the HorizonOS programs"
-(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome -p horizon-comp -p horizon-updates)
+(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome -p horizon-comp -p horizon-updates -p horizon-settings)
 
 case "${HORIZON_ISO_COMPRESSION:-zstd}" in
     xz) squashfs_options="'-comp' 'xz' '-Xbcj' 'x86' '-b' '1M' '-Xdict-size' '1M'" ;;
@@ -65,6 +65,8 @@ install -Dm755 "$repo/target/release/horizon-session" "$root/usr/bin/horizon-ses
 install -Dm755 "$repo/target/release/horizon-welcome" "$root/usr/bin/horizon-welcome"
 install -Dm755 "$repo/target/release/horizon-comp" "$root/usr/bin/horizon-comp"
 install -Dm755 "$repo/target/release/horizon-updates" "$root/usr/bin/horizon-updates"
+install -Dm755 "$repo/target/release/horizon-settings" "$root/usr/bin/horizon-settings"
+install -Dm644 "$repo/distro/apps/horizon-settings.desktop" "$root/usr/share/applications/horizon-settings.desktop"
 install -Dm644 "$repo/distro/labwc/rc.xml" "$root/usr/share/horizon/labwc/rc.xml"
 install -Dm644 "$repo/distro/iso/horizon-session.desktop" "$root/usr/share/wayland-sessions/horizon.desktop"
 install -Dm755 "$repo/distro/update/horizon-update" "$root/usr/local/bin/horizon-update"
@@ -96,6 +98,7 @@ file_permissions=(
   ["/usr/bin/horizon-welcome"]="0:0:755"
   ["/usr/bin/horizon-comp"]="0:0:755"
   ["/usr/bin/horizon-updates"]="0:0:755"
+  ["/usr/bin/horizon-settings"]="0:0:755"
   ["/usr/local/bin/horizon-install-gaming"]="0:0:755"
   ["/usr/local/bin/horizon-install"]="0:0:755"
   ["/usr/local/bin/horizon-install-window"]="0:0:755"

@@ -1,0 +1,10 @@
+[package]
+name = "horizon-settings"
+description = "HorizonOS Settings: every setting of the computer in one window."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+horizon-core.workspace = true
+horizon-ui.workspace = true
+iced.workspace = true

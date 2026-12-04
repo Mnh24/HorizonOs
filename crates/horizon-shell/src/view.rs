@@ -762,6 +762,11 @@ fn quick_main(shell: &Shell) -> Element<'_, Message> {
         "Glass: off"
     };
     footer = footer.push(link_button(p, glass, Message::ToggleGlass));
+    footer = footer.push(link_button(
+        p,
+        "All settings",
+        Message::Run(&["horizon-settings"]),
+    ));
     body = body.push(footer);
     push_status(shell, body).into()
 }

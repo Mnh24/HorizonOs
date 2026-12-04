@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 exclude = ["vendor"]
-members = ["crates/horizon-core", "crates/horizon-shell", "crates/horizon-session", "crates/horizon-welcome", "crates/horizon-comp", "crates/horizon-ui", "crates/horizon-updates"]
+members = ["crates/horizon-core", "crates/horizon-shell", "crates/horizon-session", "crates/horizon-welcome", "crates/horizon-comp", "crates/horizon-ui", "crates/horizon-updates", "crates/horizon-settings"]
 
 [workspace.package]
 version = "0.1.1"

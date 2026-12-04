@@ -129,7 +129,8 @@ Chosen by the project owner, in this order. Each is a light Rust program
 2. [x] Lock screen (`Win+L`), Sleep and Sign out in the Start menu
    - [ ] Our own lock and sign-in screens (clock, picture, user list) instead of swaylock
 3. [x] Notifications: pop-ups (mako, in HorizonOS style) and a list with Do not disturb in quick settings (`Win+N`)
-4. [ ] Settings app: display, Wi-Fi, Bluetooth, sound, theme and accent, wallpaper, users, updates, default apps
+4. [x] Settings app: Wi-Fi, Bluetooth, sound, brightness, Do not disturb, theme, glass, default apps, password, time zone, updates, about
+   - [ ] Display (resolution, scale; needs output management in horizon-comp), accent colour, wallpaper, more users
 5. [ ] Task View (`Win+Tab`, three fingers up), `Alt+Tab` with previews, virtual desktops
 6. [ ] Desktop icons, desktop right-click menu, wallpaper choice
 7. [ ] Clipboard history (`Win+V`), emoji picker (`Win+.`), snipping tool (`Win+Shift+S`)

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+GenericName=Settings
+Comment=Wi-Fi, Bluetooth, sound, theme, default apps, password, time and updates
+Exec=horizon-settings
+Icon=preferences-system
+Categories=Settings;System;
+Keywords=settings;control panel;preferences;wifi;bluetooth;sound;theme;password;time;default apps;about;
