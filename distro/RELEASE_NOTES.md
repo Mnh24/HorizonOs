@@ -19,7 +19,7 @@ on a PC erases the whole disk you choose.
 ## How to install
 
 The full guide, with pictures, is
-[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.1.1/docs/INSTALL.md).
+[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.2.0/docs/INSTALL.md).
 
 **Virtual machine (VirtualBox)**
 
@@ -61,9 +61,33 @@ sudo horizonos-update/install.sh
 
 Type your password, then restart.
 
-**From 0.1.1 on:** open the Start menu and choose **HorizonOS Update**, or
-run `horizon-update ~/Downloads/horizonos-update-x86_64.tar.gz` with a
-downloaded file.
+**From 0.1.1 on:** no USB stick needed. Open the Start menu and choose
+**HorizonOS Update**: it shows your version and the newest one; press
+**Install**, type your password and watch the progress, then **Restart
+now**. A downloaded update file in *Downloads* is listed in the same window.
+
+New features in 0.2.0 need a few Arch packages (swaylock, mako, flatpak,
+GParted, GNOME Disks). The update installs them when the computer is online;
+if it was offline, run HorizonOS Update again later.
+
+## New in 0.2.0
+
+- **HorizonOS Update window**: check, install and restart with clicks
+  instead of the terminal.
+- **Lock, Sleep, Sign out**: `Win+L` locks; the Start menu has Lock and a
+  Power button with Sleep, Sign out, Restart and Shut down. The computer
+  locks itself before it sleeps (closing the lid too).
+- **Notifications**: pop-ups at the bottom right, a list with Clear all, and
+  **Do not disturb** in quick settings (`Win+N`).
+- **Settings app**: Wi-Fi, Bluetooth, sound, brightness, theme and glass,
+  default apps, change password, time zone, updates, and About this computer.
+  Quick settings has an *All settings* link.
+- **Software (app store)**: popular apps, search Arch Linux and Flathub
+  (Spotify, Zoom, VS Code, ...), install and remove with one click.
+- **Disks**: GParted (create, delete, resize, move, format, label partitions)
+  and GNOME Disks (disk health, speed test, disk images, write to USB).
+- Apps that need your password (Disks, mounting drives in Files) now ask for
+  it instead of failing.
 
 ## New in 0.1.1
 
@@ -103,5 +127,7 @@ downloaded file.
 - With the HorizonOS compositor, apps that only support the older X11
   system (for example Steam) do not open yet. Choose the classic desktop for
   them: see "Classic desktop" in the install guide.
+- The lock screen is a simple one (swaylock); our own with a clock and
+  picture is planned. Screen resolution cannot be changed in Settings yet.
 - No graphical login screen; English only; Secure Boot not supported; the
   installer uses the whole disk.

@@ -55,3 +55,5 @@ jobs:
             out/SHA256SUMS
           compression-level: 0
           if-no-files-found: error
+          # Images are large: keep test builds only a few days.
+          retention-days: 3
