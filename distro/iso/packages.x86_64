@@ -120,3 +120,20 @@ parted
 os-prober
 ntfs-3g
 ntfsprogs
+# Printing: network and USB printers work without drivers
+cups
+cups-filters
+avahi
+ipp-usb
+# Power modes (Settings > System > Power & sleep)
+power-profiles-daemon
+# Play/pause and next-track keys
+playerctl
+# Fonts with the same sizes as Arial, Times New Roman, Courier, Calibri and
+# Cambria, so Word documents keep their layout
+ttf-liberation
+ttf-carlito
+ttf-caladea
+# Spelling in LibreOffice
+hunspell
+hunspell-en_us

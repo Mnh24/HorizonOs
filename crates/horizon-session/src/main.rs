@@ -66,6 +66,19 @@ fn run() -> Result<ExitCode, String> {
     env::set_var("XDG_CURRENT_DESKTOP", "Horizon");
     env::set_var("XDG_SESSION_DESKTOP", "horizon");
     env::set_var("XDG_SESSION_TYPE", "wayland");
+    // Keyboard languages for the classic window manager and older (X11)
+    // apps; horizon-comp reads them from the settings itself.
+    let keyboard = horizon_core::config::Config::default_path()
+        .and_then(|path| horizon_core::config::Config::load(&path).ok())
+        .unwrap_or_default()
+        .keyboard;
+    let (layouts, variants) = keyboard.xkb_names();
+    env::set_var("XKB_DEFAULT_LAYOUT", layouts);
+    env::set_var("XKB_DEFAULT_VARIANT", variants);
+    env::set_var(
+        "XKB_DEFAULT_OPTIONS",
+        horizon_core::config::KEYBOARD_SWITCH_OPTIONS,
+    );
 
     // Try each compositor until one is ready for programs.
     let mut started = None;

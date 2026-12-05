@@ -5,6 +5,8 @@
 //! - `screenshot <path>`: save the next frame as a PNG file. The answer,
 //!   `ok` or `error: ...`, comes once the file is written.
 //! - `quit`: end the session (Start menu > Sign out).
+//! - `next-layout`: switch to the next keyboard language (the taskbar's
+//!   language button).
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -55,6 +57,10 @@ fn handle(state: &mut Horizon, stream: UnixStream) {
             state.screenshots.push((PathBuf::from(path), Some(reply)));
             state.redraw();
         }
+        None if line.trim() == "next-layout" => {
+            state.next_layout();
+            let _ = writeln!(reply, "ok");
+        }
         None if line.trim() == "quit" => {
             let _ = writeln!(reply, "ok");
             state.loop_signal.stop();
@@ -67,9 +73,14 @@ fn handle(state: &mut Horizon, stream: UnixStream) {
 
 /// `horizon-comp --quit`: ends the running session.
 pub fn quit() -> Result<(), String> {
+    send("quit")
+}
+
+/// Sends one command, e.g. `horizon-comp --next-layout`.
+pub fn send(command: &str) -> Result<(), String> {
     let mut stream =
         UnixStream::connect(socket_path()?).map_err(|e| format!("is horizon-comp running? {e}"))?;
-    writeln!(stream, "quit").map_err(|e| e.to_string())
+    writeln!(stream, "{command}").map_err(|e| e.to_string())
 }
 
 /// `horizon-comp --screenshot PATH`: asks the running compositor for a

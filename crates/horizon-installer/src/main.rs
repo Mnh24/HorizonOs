@@ -10,7 +10,8 @@ use horizon_core::disks::{self, Disk, Space, FORMATS};
 use horizon_core::theme::{space, type_size, Palette, Scheme};
 use horizon_ui as ui;
 use iced::widget::{
-    button, column, container, pick_list, progress_bar, row, scrollable, text, text_input, toggler, Column,
+    button, column, combo_box, container, pick_list, progress_bar, row, scrollable, text, text_input,
+    toggler, Column,
 };
 use iced::{Alignment, Element, Fill, Task};
 
@@ -77,9 +78,37 @@ enum Message {
     Again(String),
     Computer(String),
     AutoLogin(bool),
+    Zone(String),
+    SecondLayout(LayoutChoice),
     Install,
     Progress(Progress),
     Restart,
+}
+
+/// A keyboard language to type in besides English.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LayoutChoice(Option<&'static str>);
+
+impl std::fmt::Display for LayoutChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.0 {
+            None => f.write_str("None (English only)"),
+            Some(id) => f.write_str(&horizon_core::config::layout_name(id)),
+        }
+    }
+}
+
+impl LayoutChoice {
+    fn all() -> Vec<LayoutChoice> {
+        std::iter::once(LayoutChoice(None))
+            .chain(
+                horizon_core::config::LAYOUTS
+                    .iter()
+                    .filter(|(id, _, _)| *id != "us")
+                    .map(|(id, _, _)| LayoutChoice(Some(id))),
+            )
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -108,6 +137,10 @@ struct Installer {
     again: String,
     computer: String,
     auto_login: bool,
+    /// Time zones to choose from, searchable by typing.
+    zones: combo_box::State<String>,
+    zone: Option<String>,
+    second_layout: LayoutChoice,
     step: String,
     percent: f32,
     log: Vec<String>,
@@ -134,6 +167,9 @@ impl Installer {
             again: String::new(),
             computer: "horizon".into(),
             auto_login: true,
+            zones: combo_box::State::new(time_zones()),
+            zone: current_zone(),
+            second_layout: LayoutChoice(None),
             step: String::new(),
             percent: 0.0,
             log: Vec::new(),
@@ -181,6 +217,8 @@ impl Installer {
             Some("The two passwords are not the same")
         } else if !computer_ok {
             Some("Computer name: letters, digits and -")
+        } else if self.zone.is_none() {
+            Some("Choose your time zone: type your city or capital, for example Baghdad")
         } else {
             None
         }
@@ -281,6 +319,8 @@ impl Installer {
             Message::Again(again) => self.again = again,
             Message::Computer(computer) => self.computer = computer,
             Message::AutoLogin(on) => self.auto_login = on,
+            Message::Zone(zone) => self.zone = Some(zone),
+            Message::SecondLayout(choice) => self.second_layout = choice,
             Message::Install => {
                 let Some((disk, space)) = self.current() else {
                     return Task::none();
@@ -294,6 +334,17 @@ impl Installer {
                         if self.auto_login { "yes" } else { "no" }.to_string(),
                     ),
                     ("HORIZON_CONFIRM".to_string(), "ERASE".to_string()),
+                    (
+                        "HORIZON_TIMEZONE".to_string(),
+                        self.zone.clone().unwrap_or_else(|| "UTC".into()),
+                    ),
+                    (
+                        "HORIZON_KEYBOARD".to_string(),
+                        match self.second_layout.0 {
+                            Some(id) => format!("us,{id}"),
+                            None => "us".into(),
+                        },
+                    ),
                 ];
                 if space.is_free() {
                     settings.push(("HORIZON_FREE_START".into(), space.start.to_string()));
@@ -592,12 +643,12 @@ impl Installer {
                 .width(360)
                 .style(ui::field(p))
         };
-        let labelled = |label: &'static str, input: Element<'static, Message>| -> Element<'static, Message> {
+        fn labelled<'a>(label: &'static str, input: Element<'a, Message>) -> Element<'a, Message> {
             row![text(label).size(type_size::BODY).width(200), input]
                 .spacing(space::MD)
                 .align_y(Alignment::Center)
                 .into()
-        };
+        }
         let problem = self.account_problem();
         column![
             ui::title("Your account"),
@@ -616,6 +667,28 @@ impl Installer {
             labelled(
                 "Computer name",
                 field("horizon", &self.computer, Message::Computer, false).into()
+            ),
+            labelled(
+                "Time zone",
+                combo_box(
+                    &self.zones,
+                    "Type your city, e.g. Baghdad",
+                    self.zone.as_ref(),
+                    Message::Zone
+                )
+                .padding(space::SM)
+                .width(360)
+                .into()
+            ),
+            labelled(
+                "Also type in",
+                pick_list(
+                    LayoutChoice::all(),
+                    Some(self.second_layout.clone()),
+                    Message::SecondLayout
+                )
+                .width(360)
+                .into()
             ),
             labelled(
                 "Sign in automatically",
@@ -689,6 +762,11 @@ impl Installer {
             line("Other partitions", if others == 0 { "none".into() } else { format!("{others} kept as they are") }),
             line("User name", self.name.clone()),
             line("Computer name", self.computer.clone()),
+            line("Time zone", self.zone.clone().unwrap_or_default()),
+            line("Keyboard", self.second_layout.0.map_or("English".to_string(), |id| format!(
+                "English and {} (switch with Alt+Shift)",
+                horizon_core::config::layout_name(id)
+            ))),
             ui::note(
                 p,
                 "When the computer starts, a menu lets you choose HorizonOS or another system, such as Windows, if there is one."
@@ -751,6 +829,32 @@ impl Installer {
         .spacing(space::LG)
         .into()
     }
+}
+
+/// Time zones, e.g. "Asia/Baghdad", from the time zone database.
+fn time_zones() -> Vec<String> {
+    let mut zones = horizon_core::settings::time_zones();
+    if zones.is_empty() {
+        // Without systemd running (tests): the zone table itself.
+        let table = std::fs::read_to_string("/usr/share/zoneinfo/zone1970.tab").unwrap_or_default();
+        zones = table
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split('\t').nth(2))
+            .map(String::from)
+            .collect();
+        zones.push("UTC".into());
+        zones.sort();
+        zones.dedup();
+    }
+    zones
+}
+
+/// The live system's time zone, unless it is the default (UTC).
+fn current_zone() -> Option<String> {
+    let target = std::fs::read_link("/etc/localtime").ok()?;
+    let zone = target.to_string_lossy().split("zoneinfo/").nth(1)?.to_string();
+    (!zone.starts_with("UTC") && !zone.starts_with("Etc/")).then_some(zone)
 }
 
 fn read_disks() -> Task<Message> {

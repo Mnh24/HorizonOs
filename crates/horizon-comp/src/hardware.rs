@@ -77,6 +77,8 @@ struct Hardware {
     scanner: DrmScanner,
     screens: HashMap<crtc::Handle, ScreenState>,
     active: bool,
+    /// The screens are turned off for being idle.
+    off: bool,
 }
 
 impl Hardware {
@@ -182,9 +184,37 @@ impl Hardware {
         }
     }
 
+    /// Turns the screens off (nobody has used the computer for a while).
+    /// The next frame turns them on again.
+    fn screens_off(&mut self) {
+        if !self.active || self.off {
+            return;
+        }
+        for screen in self.screens.values() {
+            if let Err(problem) = screen.screen.surface().clear() {
+                eprintln!("horizon-comp: could not turn the screen off: {problem}");
+            }
+        }
+        self.off = true;
+    }
+
+    /// A key or the mouse was used: show the screens again.
+    fn screens_on(&mut self, state: &mut Horizon) {
+        state.prefs.screens_off = false;
+        if !self.off {
+            return;
+        }
+        self.off = false;
+        for screen in self.screens.values_mut() {
+            screen.waiting = false;
+            screen.screen.reset_buffers();
+        }
+        state.redraw();
+    }
+
     /// Draws a new frame on every screen that is ready for one.
     fn render(&mut self, state: &mut Horizon) {
-        if !self.active {
+        if !self.active || self.off {
             return;
         }
         let wants_screenshot = !state.screenshots.is_empty();
@@ -413,6 +443,7 @@ pub fn run(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> {
         scanner: DrmScanner::new(),
         screens: HashMap::new(),
         active: true,
+        off: false,
     }));
     hardware.borrow_mut().rescan(&mut state);
     if hardware.borrow().screens.is_empty() {
@@ -434,13 +465,39 @@ pub fn run(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> {
         .udev_assign_seat(&seat)
         .map_err(|()| "could not find the keyboard and mouse".to_string())?;
     let handle = event_loop.handle();
+    let hw = hardware.clone();
     handle
-        .insert_source(LibinputInputBackend::new(libinput.clone()), |event, _, state| {
-            if let InputEvent::DeviceAdded { device } = &event {
-                set_up_touchpad(&mut device.clone());
-            }
-            state.process_input(event);
-        })
+        .insert_source(
+            LibinputInputBackend::new(libinput.clone()),
+            move |event, _, state| {
+                match &event {
+                    InputEvent::DeviceAdded { device } => state.device_added(device.clone()),
+                    InputEvent::DeviceRemoved { device } => state.device_removed(device),
+                    _ => {
+                        if state.user_active() {
+                            hw.borrow_mut().screens_on(state);
+                        }
+                    }
+                }
+                state.process_input(event);
+            },
+        )
+        .map_err(|e| e.to_string())?;
+
+    // Settings changes, and turning the screens off when nobody uses them.
+    let hw = hardware.clone();
+    handle
+        .insert_source(
+            Timer::from_duration(crate::prefs::CHECK_EVERY),
+            move |_, _, state| {
+                match state.idle_check() {
+                    crate::prefs::Idle::TurnScreensOff => hw.borrow_mut().screens_off(),
+                    crate::prefs::Idle::TurnScreensOn => hw.borrow_mut().screens_on(state),
+                    crate::prefs::Idle::Nothing => {}
+                }
+                TimeoutAction::ToDuration(crate::prefs::CHECK_EVERY)
+            },
+        )
         .map_err(|e| e.to_string())?;
 
     // The screen showed a frame.
@@ -484,6 +541,8 @@ pub fn run(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> {
                         eprintln!("horizon-comp: screens did not come back: {problem}");
                     }
                     hw.active = true;
+                    hw.off = false;
+                    state.prefs.screens_off = false;
                     for screen in hw.screens.values_mut() {
                         screen.waiting = false;
                         screen.screen.reset_buffers();
@@ -531,22 +590,4 @@ pub fn run(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     drop(hardware);
     Ok(())
-}
-
-/// Makes a laptop touchpad behave as on Windows: tap to click (two fingers
-/// for a right click), scrolling moves the content with the fingers, and
-/// the touchpad ignores the palm while typing. Other devices are left as
-/// they are.
-fn set_up_touchpad(device: &mut smithay::reexports::input::Device) {
-    if device.config_tap_finger_count() == 0 {
-        return;
-    }
-    let _ = device.config_tap_set_enabled(true);
-    let _ = device.config_tap_set_drag_enabled(true);
-    if device.config_scroll_has_natural_scroll() {
-        let _ = device.config_scroll_set_natural_scroll_enabled(true);
-    }
-    if device.config_dwt_is_available() {
-        let _ = device.config_dwt_set_enabled(true);
-    }
 }

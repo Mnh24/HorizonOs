@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+horizon-core.workspace = true
 png = "0.17"
 bitflags = "2"
 smithay-drm-extras = { version = "0.1", default-features = false }

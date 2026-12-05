@@ -61,6 +61,46 @@
     <keybind key="W-Up">
       <action name="ToggleMaximize" />
     </keybind>
+    <keybind key="W-d">
+      <action name="ToggleShowDesktop" />
+    </keybind>
+    <keybind key="W-i">
+      <action name="Execute" command="horizon-settings" />
+    </keybind>
+    <keybind key="W-a">
+      <action name="Execute" command="horizon-shell --toggle quick" />
+    </keybind>
+    <!-- The laptop's volume, brightness and media keys. -->
+    <keybind key="XF86AudioRaiseVolume">
+      <action name="Execute" command="horizon-keys volume-up" />
+    </keybind>
+    <keybind key="XF86AudioLowerVolume">
+      <action name="Execute" command="horizon-keys volume-down" />
+    </keybind>
+    <keybind key="XF86AudioMute">
+      <action name="Execute" command="horizon-keys mute" />
+    </keybind>
+    <keybind key="XF86AudioMicMute">
+      <action name="Execute" command="horizon-keys mic-mute" />
+    </keybind>
+    <keybind key="XF86MonBrightnessUp">
+      <action name="Execute" command="horizon-keys brightness-up" />
+    </keybind>
+    <keybind key="XF86MonBrightnessDown">
+      <action name="Execute" command="horizon-keys brightness-down" />
+    </keybind>
+    <keybind key="XF86AudioPlay">
+      <action name="Execute" command="horizon-keys play-pause" />
+    </keybind>
+    <keybind key="XF86AudioPause">
+      <action name="Execute" command="horizon-keys play-pause" />
+    </keybind>
+    <keybind key="XF86AudioNext">
+      <action name="Execute" command="horizon-keys next" />
+    </keybind>
+    <keybind key="XF86AudioPrev">
+      <action name="Execute" command="horizon-keys previous" />
+    </keybind>
   </keyboard>
 
   <!-- Touchpads as on Windows: tap to click, content follows the fingers,

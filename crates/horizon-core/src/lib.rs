@@ -13,6 +13,7 @@ pub mod clipboard;
 pub mod config;
 pub mod desktop;
 pub mod disks;
+pub mod printers;
 pub mod settings;
 pub mod store;
 pub mod system;
@@ -20,7 +21,7 @@ pub mod theme;
 
 /// Writes `text` to `path` by writing a temporary file and renaming it, so a
 /// crash or power cut can never leave a half-written file behind.
-pub(crate) fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
+pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }

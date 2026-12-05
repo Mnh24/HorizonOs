@@ -12,6 +12,7 @@ mod grabs;
 mod hardware;
 mod input;
 mod lock;
+mod prefs;
 mod render;
 mod state;
 mod windows;
@@ -33,6 +34,7 @@ Usage:
                   with --screenshot
   --screenshot    Save what the running compositor shows as a PNG file
   --quit          End the running session (sign out)
+  --next-layout   Switch the running session to the next keyboard language
   -- COMMAND      Start COMMAND once ready, for example: -- horizon-shell --session
 
 Set HORIZON_BLUR=0 to turn frosted glass off.
@@ -90,6 +92,12 @@ fn main() {
                     fail("--screenshot needs a file name");
                 };
                 if let Err(problem) = control::screenshot(&path) {
+                    fail(&problem);
+                }
+                return;
+            }
+            "--next-layout" => {
+                if let Err(problem) = control::send("next-layout") {
                     fail(&problem);
                 }
                 return;

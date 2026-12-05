@@ -9,6 +9,7 @@
 # For automated installs, answer the questions through the environment:
 #   HORIZON_DISK=/dev/sda HORIZON_USER=name HORIZON_PASSWORD=secret
 #   HORIZON_HOSTNAME=pc HORIZON_AUTOLOGIN=yes HORIZON_CONFIRM=ERASE
+#   HORIZON_TIMEZONE=Asia/Baghdad HORIZON_KEYBOARD=us,ara (optional)
 #
 # The installer window (horizon-installer) installs next to other systems
 # instead of erasing the whole disk, with one of:
@@ -127,6 +128,12 @@ if [ -z "$hostname" ]; then
     hostname=${hostname:-horizon}
 fi
 [[ "$hostname" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,62}$ ]] || die "'$hostname' is not a valid computer name"
+
+timezone=${HORIZON_TIMEZONE:-UTC}
+[ -f "/usr/share/zoneinfo/$timezone" ] || die "'$timezone' is not a time zone"
+# Keyboard languages, e.g. "us,ara": letters, digits, parentheses, _ and -.
+keyboard=${HORIZON_KEYBOARD:-us}
+[[ "$keyboard" =~ ^[a-z0-9_(),-]+$ ]] || die "'$keyboard' is not a list of keyboard languages"
 
 autologin=${HORIZON_AUTOLOGIN:-}
 if [ -z "$autologin" ]; then
@@ -311,6 +318,14 @@ sed -i '/^live:/d' "$target/etc/passwd" "$target/etc/shadow" "$target/etc/group"
 sed -i -E 's/([:,])live(,|$)/\1/; s/,$//' "$target/etc/group" "$target/etc/gshadow"
 
 echo "$hostname" >"$target/etc/hostname"
+ln -sf "/usr/share/zoneinfo/$timezone" "$target/etc/localtime"
+
+# Windows keeps local time in the computer's clock, Linux normally UTC; with
+# both on one computer, each would show the time hours off after the other
+# ran. So when Windows is here, keep local time in the clock too.
+if lsblk -rno FSTYPE | grep -qx ntfs; then
+    printf '0.0 0 0.0\n0\nLOCAL\n' >"$target/etc/adjtime"
+fi
 cat >"$target/etc/os-release.horizon" <<OSRELEASE
 NAME="HorizonOS"
 PRETTY_NAME="HorizonOS"
@@ -362,13 +377,20 @@ chmod 440 "$target/etc/sudoers.d/wheel"
 
 # The rest runs inside the new system.
 HORIZON_NEW_USER=$user HORIZON_NEW_PASSWORD=$password HORIZON_FIRMWARE=$firmware HORIZON_TARGET_DISK=$disk \
-    HORIZON_NEW_ESP=$new_esp \
+    HORIZON_NEW_ESP=$new_esp HORIZON_KEYBOARD=$keyboard \
     arch-chroot "$target" /bin/bash -euo pipefail <<'INSIDE'
 systemd-machine-id-setup >/dev/null
 
 useradd --create-home --groups wheel,video,audio,input --shell /usr/bin/bash "$HORIZON_NEW_USER"
 printf '%s:%s\n' "$HORIZON_NEW_USER" "$HORIZON_NEW_PASSWORD" | chpasswd
 passwd --lock root >/dev/null
+
+# The keyboard languages chosen in the installer.
+config_dir="/home/$HORIZON_NEW_USER/.config/horizon"
+mkdir -p "$config_dir"
+layouts=$(tr ',' '\n' <<<"$HORIZON_KEYBOARD" | sed '/^$/d; s/.*/"&"/' | paste -sd, - | sed 's/,/, /g')
+printf '[keyboard]\nlayouts = [%s]\n' "$layouts" >"$config_dir/config.toml"
+chown -R "$HORIZON_NEW_USER:$HORIZON_NEW_USER" "/home/$HORIZON_NEW_USER/.config"
 
 # Keys that let the system check its own updates.
 pacman-key --init >/dev/null 2>&1

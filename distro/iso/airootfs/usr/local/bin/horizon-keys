@@ -1,0 +1,66 @@
+#!/bin/sh
+# The laptop's special keys: volume, mute, screen brightness, and play/pause.
+# Called by the desktop (horizon-comp, or labwc in the classic desktop); shows
+# the new level for a moment, as Windows does.
+#
+#   horizon-keys volume-up | volume-down | mute | mic-mute
+#   horizon-keys brightness-up | brightness-down
+#   horizon-keys play-pause | next | previous
+
+show() { # show TITLE LEVEL [TEXT]
+    # One pop-up that each key press replaces, not a pile of them.
+    notify-send -a "$1" -t 1500 -u low \
+        -h string:x-canonical-private-synchronous:horizon-keys \
+        -h "int:value:$2" "$1" "${3:-$2%}" 2>/dev/null
+}
+
+volume() {
+    # "Volume: 0.45" or "Volume: 0.45 [MUTED]"
+    out=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null) || return
+    level=$(echo "$out" | awk '{ printf "%d", $2 * 100 + 0.5 }')
+    case "$out" in
+        *MUTED*) show Volume 0 "Muted" ;;
+        *) show Volume "$level" ;;
+    esac
+}
+
+case "$1" in
+    volume-up)
+        wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
+        wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+
+        volume
+        ;;
+    volume-down)
+        wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
+        volume
+        ;;
+    mute)
+        wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+        volume
+        ;;
+    mic-mute)
+        wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle
+        case "$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null)" in
+            *MUTED*) show Microphone 0 "Off" ;;
+            *) show Microphone 100 "On" ;;
+        esac
+        ;;
+    brightness-up | brightness-down)
+        if [ "$1" = brightness-up ]; then
+            brightnessctl -q set 5%+
+        else
+            # Never all the way to black.
+            brightnessctl -q --min-value=5% set 5%-
+        fi
+        level=$(brightnessctl -m 2>/dev/null | cut -d, -f4 | tr -d %)
+        [ -n "$level" ] && show Brightness "$level"
+        ;;
+    play-pause | next | previous)
+        playerctl "$1" 2>/dev/null
+        ;;
+    *)
+        echo "Usage: horizon-keys volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down|play-pause|next|previous" >&2
+        exit 2
+        ;;
+esac
+exit 0

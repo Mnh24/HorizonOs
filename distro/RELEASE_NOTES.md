@@ -19,7 +19,7 @@ can put HorizonOS next to Windows; back up your files before installing.
 ## How to install
 
 The full guide, with pictures, is
-[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.2.3/docs/INSTALL.md).
+[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.3.0/docs/INSTALL.md).
 
 **Virtual machine (VirtualBox)**
 
@@ -73,6 +73,37 @@ now**. A downloaded update file in *Downloads* is listed in the same window.
 New features in 0.2.x need a few Arch packages (swaylock, mako, flatpak,
 GParted, GNOME Disks). The update installs them when the computer is online;
 if it was offline, run HorizonOS Update again later.
+
+## New in 0.3.0
+
+Made for people who have only used Windows:
+
+- **Type in Arabic and other languages.** Settings → Time & language →
+  Keyboard languages; the installer asks too. Switch with `Alt+Shift` or
+  `Win+Space`, or click `ENG`/`ARA` on the taskbar.
+- **Laptop keys work**: volume up/down, mute, microphone, screen brightness,
+  play/pause and next track, each showing the new level for a moment.
+- **Power & sleep** (Settings → System): the screen turns off after 10
+  minutes without use, and a laptop on battery sleeps after 20 (both can be
+  changed; a playing video keeps the screen on). Power modes: best battery
+  life, balanced, best performance. A laptop opened from sleep shows its
+  screen at once.
+- **Mouse & touchpad** (Settings → Bluetooth & devices): pointer speed, tap
+  to click, scroll direction, left-handed.
+- **Printers**: network and USB printers work without drivers. Settings →
+  Printers lists them, sets the default one and prints a test page.
+- **Office documents look right**: fonts with the same sizes as Arial,
+  Times New Roman, Courier, Calibri and Cambria, and English spelling in
+  LibreOffice.
+- **12-hour clock** if you like (Settings → Time & language).
+- **More Windows shortcuts**: `Win+D` (show desktop), `Win+I` (Settings),
+  `Win+A` (quick settings), `Win+S` (search in Start).
+- **Installer**: asks for your time zone (type your city) and a second
+  keyboard language. When Windows is on the computer, HorizonOS keeps the
+  clock the way Windows does, so neither shows the wrong time after the
+  other ran.
+- More file types open in the right app (`.exe` and `.msi` with Wine, more
+  video, music, picture and archive types).
 
 ## New in 0.2.3
 

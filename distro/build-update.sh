@@ -44,6 +44,7 @@ for path in \
     etc/xdg/mako/config \
     etc/systemd/user/mako.service.d/horizon.conf \
     usr/local/bin/horizon-notifications \
+    usr/local/bin/horizon-keys \
     usr/local/share/dbus-1/services/fr.emersion.mako.service \
     usr/share/applications/horizon-welcome.desktop; do
     mode=644

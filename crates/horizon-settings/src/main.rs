@@ -8,6 +8,8 @@
 
 use std::path::PathBuf;
 
+use horizon_core::config::{self, Config, LAYOUTS};
+use horizon_core::printers::{self, Printer};
 use horizon_core::settings::{self, About, Choice, DefaultApps};
 use horizon_core::system::{self, BluetoothDevice, Security, SoundOutput, Status, WifiNetwork};
 use horizon_core::theme::{space, type_size, Mode, Palette, Scheme};
@@ -34,6 +36,7 @@ enum Page {
     System,
     Network,
     Bluetooth,
+    Printers,
     Personalisation,
     Apps,
     Accounts,
@@ -43,10 +46,11 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 9] = [
+    const ALL: [Page; 10] = [
         Page::System,
         Page::Network,
         Page::Bluetooth,
+        Page::Printers,
         Page::Personalisation,
         Page::Apps,
         Page::Accounts,
@@ -60,6 +64,7 @@ impl Page {
             Page::System => "System",
             Page::Network => "Network & internet",
             Page::Bluetooth => "Bluetooth & devices",
+            Page::Printers => "Printers",
             Page::Personalisation => "Personalisation",
             Page::Apps => "Apps",
             Page::Accounts => "Accounts",
@@ -72,13 +77,14 @@ impl Page {
     /// `horizon-settings PAGE` opens at a page: wifi, bluetooth, ...
     fn from_word(word: &str) -> Option<Page> {
         Some(match word {
-            "system" | "display" | "sound" => Page::System,
+            "system" | "display" | "sound" | "power" | "battery" => Page::System,
             "network" | "wifi" => Page::Network,
-            "bluetooth" => Page::Bluetooth,
+            "bluetooth" | "mouse" | "touchpad" => Page::Bluetooth,
+            "printers" | "printer" | "print" => Page::Printers,
             "personalisation" | "personalization" | "theme" => Page::Personalisation,
             "apps" | "default-apps" => Page::Apps,
             "accounts" | "password" => Page::Accounts,
-            "time" => Page::Time,
+            "time" | "language" | "keyboard" => Page::Time,
             "update" | "updates" => Page::Update,
             "about" => Page::About,
             _ => return None,
@@ -91,6 +97,41 @@ impl Page {
 enum AdminChange {
     TimeZone(String),
     AutomaticTime(bool),
+}
+
+/// A keyboard language in the "Add a language" list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LayoutChoice(&'static str, &'static str);
+
+impl std::fmt::Display for LayoutChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.1)
+    }
+}
+
+/// A time in minutes for the power settings; 0 is "Never".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Minutes(u32);
+
+impl Minutes {
+    const SCREEN: [u32; 8] = [1, 2, 3, 5, 10, 15, 30, 0];
+    const SLEEP: [u32; 8] = [5, 10, 15, 20, 30, 60, 120, 0];
+
+    fn list(choices: &[u32]) -> Vec<Minutes> {
+        choices.iter().map(|&m| Minutes(m)).collect()
+    }
+}
+
+impl std::fmt::Display for Minutes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.0 {
+            0 => f.write_str("Never"),
+            1 => f.write_str("1 minute"),
+            60 => f.write_str("1 hour"),
+            m if m % 60 == 0 => write!(f, "{} hours", m / 60),
+            m => write!(f, "{m} minutes"),
+        }
+    }
 }
 
 /// A default app choice, shown by name in a list.
@@ -156,6 +197,27 @@ enum Message {
     AdminConfirm,
     AdminCancel,
     AdminDone(Result<(), String>),
+    // Kept in the settings file, applied by the desktop
+    AddLayout(LayoutChoice),
+    RemoveLayout(usize),
+    MakeLayoutDefault(usize),
+    SetHours24(bool),
+    MouseSpeed(f32),
+    MouseSpeedReleased,
+    SetTapToClick(bool),
+    SetNaturalScroll(bool),
+    SetLeftHanded(bool),
+    SetScreenOff(Minutes),
+    SetSleepOnBattery(Minutes),
+    SetSleepPluggedIn(Minutes),
+    // Power mode
+    PowerModeRead(Option<(String, Vec<String>)>),
+    SetPowerMode(String),
+    // Printers
+    PrintersRead(Result<Vec<Printer>, String>),
+    SetDefaultPrinter(String),
+    TestPage(String),
+    TestPrinted(Result<(), String>),
     // Update and About
     AboutRead(About),
     Run(&'static [&'static str]),
@@ -202,6 +264,12 @@ struct Settings {
 
     wallpaper: Option<PathBuf>,
     wallpapers: Option<Vec<Thumbnail>>,
+
+    /// Keyboard, mouse, power and clock settings, as saved.
+    prefs: Config,
+    power_mode: Option<(String, Vec<String>)>,
+    printers: Option<Result<Vec<Printer>, String>>,
+    printer_note: Option<String>,
 }
 
 impl Settings {
@@ -244,6 +312,10 @@ impl Settings {
             about: None,
             wallpaper: config.appearance.wallpaper.clone(),
             wallpapers: None,
+            prefs: config.clone(),
+            power_mode: None,
+            printers: None,
+            printer_note: None,
         };
         let open = settings.open(page);
         (settings, open)
@@ -265,7 +337,12 @@ impl Settings {
             Page::System => Task::batch([
                 status,
                 ui::background(system::sound_outputs).map(Message::SoundOutputsRead),
+                ui::background(printers::power_mode).map(Message::PowerModeRead),
             ]),
+            Page::Printers => {
+                self.printer_note = None;
+                ui::background(printers::list).map(Message::PrintersRead)
+            }
             Page::Network => Task::batch([
                 status,
                 ui::background(system::wifi_networks).map(Message::NetworksRead),
@@ -293,6 +370,21 @@ impl Settings {
             }
             Page::Update | Page::About => ui::background(settings::about).map(Message::AboutRead),
             Page::Personalisation => ui::background(thumbnails).map(Message::WallpapersRead),
+        }
+    }
+
+    /// Saves the keyboard, mouse, power and clock settings. The desktop
+    /// notices the change within a few seconds.
+    fn save_prefs(&mut self) {
+        let prefs = self.prefs.clone();
+        let saved = ui::save_config(|c| {
+            c.keyboard = prefs.keyboard;
+            c.mouse = prefs.mouse;
+            c.power = prefs.power;
+            c.clock = prefs.clock;
+        });
+        if let Err(problem) = saved {
+            self.problem = Some(problem);
         }
     }
 
@@ -431,6 +523,77 @@ impl Settings {
                 }
             }
 
+            Message::AddLayout(choice) => {
+                if !self.prefs.keyboard.layouts.iter().any(|l| l == choice.0) {
+                    self.prefs.keyboard.layouts.push(choice.0.to_string());
+                    self.save_prefs();
+                }
+            }
+            Message::RemoveLayout(index) => {
+                if self.prefs.keyboard.layouts.len() > 1 && index < self.prefs.keyboard.layouts.len() {
+                    self.prefs.keyboard.layouts.remove(index);
+                    self.save_prefs();
+                }
+            }
+            Message::MakeLayoutDefault(index) => {
+                if index < self.prefs.keyboard.layouts.len() {
+                    let layout = self.prefs.keyboard.layouts.remove(index);
+                    self.prefs.keyboard.layouts.insert(0, layout);
+                    self.save_prefs();
+                }
+            }
+            Message::SetHours24(on) => {
+                self.prefs.clock.hours_24 = on;
+                self.save_prefs();
+            }
+            Message::MouseSpeed(speed) => self.prefs.mouse.speed = f64::from(speed),
+            Message::MouseSpeedReleased => self.save_prefs(),
+            Message::SetTapToClick(on) => {
+                self.prefs.mouse.tap_to_click = on;
+                self.save_prefs();
+            }
+            Message::SetNaturalScroll(on) => {
+                self.prefs.mouse.natural_scroll = on;
+                self.save_prefs();
+            }
+            Message::SetLeftHanded(on) => {
+                self.prefs.mouse.left_handed = on;
+                self.save_prefs();
+            }
+            Message::SetScreenOff(minutes) => {
+                self.prefs.power.screen_off_minutes = minutes.0;
+                self.save_prefs();
+            }
+            Message::SetSleepOnBattery(minutes) => {
+                self.prefs.power.sleep_on_battery_minutes = minutes.0;
+                self.save_prefs();
+            }
+            Message::SetSleepPluggedIn(minutes) => {
+                self.prefs.power.sleep_plugged_in_minutes = minutes.0;
+                self.save_prefs();
+            }
+            Message::PowerModeRead(mode) => self.power_mode = mode,
+            Message::SetPowerMode(mode) => return self.apply(move || printers::set_power_mode(&mode)),
+            Message::PrintersRead(found) => {
+                self.busy = false;
+                self.printers = Some(found);
+            }
+            Message::SetDefaultPrinter(name) => return self.apply(move || printers::set_default(&name)),
+            Message::TestPage(name) => {
+                self.busy = true;
+                self.printer_note = None;
+                return ui::background(move || printers::print_test_page(&name)).map(Message::TestPrinted);
+            }
+            Message::TestPrinted(result) => {
+                self.busy = false;
+                match result {
+                    Ok(()) => self.printer_note = Some("The test page was sent to the printer.".into()),
+                    Err(problem) => {
+                        self.problem = Some(format!("The test page could not be printed: {problem}"))
+                    }
+                }
+            }
+
             Message::DefaultsRead(defaults) => self.defaults = defaults,
             Message::SetDefault(index, choice) => {
                 let Some(kind) = self.defaults.get(index).map(|d| d.kind) else {
@@ -541,6 +704,7 @@ impl Settings {
             Page::System => self.system_page(p),
             Page::Network => self.network_page(p),
             Page::Bluetooth => self.bluetooth_page(p),
+            Page::Printers => self.printers_page(p),
             Page::Personalisation => self.personalisation_page(p),
             Page::Apps => self.apps_page(p),
             Page::Accounts => self.accounts_page(p),
@@ -664,7 +828,66 @@ impl Settings {
                 text(format!("{}%", battery.percent)).size(type_size::TITLE),
             ));
         }
+        page = page.push(self.power_settings(p, status.battery.is_some()));
         page.into()
+    }
+
+    /// Power mode, and when the screen turns off and the computer sleeps.
+    fn power_settings(&self, p: Palette, laptop: bool) -> Element<'_, Message> {
+        let power = &self.prefs.power;
+        let mut list = Column::new().spacing(space::SM);
+        if let Some((current, modes)) = &self.power_mode {
+            if modes.len() > 1 {
+                let mut choices = row![].spacing(space::SM);
+                for mode in modes {
+                    choices = choices.push(
+                        button(text(printers::power_mode_name(mode)).size(type_size::BODY))
+                            .padding([space::SM, space::MD])
+                            .style(chosen_style(p, mode == current))
+                            .on_press(Message::SetPowerMode(mode.clone())),
+                    );
+                }
+                list = list.push(text("Power mode").size(type_size::BODY));
+                list = list.push(choices);
+            }
+        }
+        let choice = |label: &'static str, choices: &[u32], value: u32, on: fn(Minutes) -> Message| {
+            row![
+                text(label).size(type_size::BODY).width(Fill),
+                pick_list(Minutes::list(choices), Some(Minutes(value)), on).width(170),
+            ]
+            .spacing(space::MD)
+            .align_y(Alignment::Center)
+        };
+        list = list.push(choice(
+            "Turn off the screen after",
+            &Minutes::SCREEN,
+            power.screen_off_minutes,
+            Message::SetScreenOff,
+        ));
+        if laptop {
+            list = list.push(choice(
+                "On battery, sleep after",
+                &Minutes::SLEEP,
+                power.sleep_on_battery_minutes,
+                Message::SetSleepOnBattery,
+            ));
+        }
+        list = list.push(choice(
+            if laptop {
+                "Plugged in, sleep after"
+            } else {
+                "Sleep after"
+            },
+            &Minutes::SLEEP,
+            power.sleep_plugged_in_minutes,
+            Message::SetSleepPluggedIn,
+        ));
+        list = list.push(ui::note(
+            p,
+            "Counted from the last time you used the keyboard or mouse. A playing video keeps the screen on.",
+        ));
+        block(p, "Power & sleep", list.into())
     }
 
     fn network_page(&self, p: Palette) -> Element<'_, Message> {
@@ -790,6 +1013,7 @@ impl Settings {
                     Some("This computer has no Bluetooth."),
                     gap::horizontal(),
                 ))
+                .push(self.mouse_settings(p))
                 .into();
         };
         page = page.push(card(
@@ -874,6 +1098,133 @@ impl Settings {
                 .spacing(space::SM),
             );
         }
+        page = page.push(self.mouse_settings(p));
+        page.into()
+    }
+
+    fn mouse_settings(&self, p: Palette) -> Element<'_, Message> {
+        let mouse = &self.prefs.mouse;
+        let line = |label: &'static str, explanation: &'static str, control: Element<'static, Message>| {
+            row![
+                column![text(label).size(type_size::BODY), ui::note(p, explanation)]
+                    .spacing(2.0)
+                    .width(Fill),
+                control
+            ]
+            .spacing(space::MD)
+            .align_y(Alignment::Center)
+        };
+        let speed = slider(-1.0..=1.0, mouse.speed as f32, Message::MouseSpeed)
+            .step(0.1_f32)
+            .on_release(Message::MouseSpeedReleased)
+            .width(200);
+        let list = column![
+            line("Pointer speed", "How far the pointer moves.", speed.into()),
+            line(
+                "Tap to click",
+                "Touchpad: tap with one finger to click, two fingers to right-click.",
+                toggler(mouse.tap_to_click)
+                    .on_toggle(Message::SetTapToClick)
+                    .size(20.0)
+                    .into(),
+            ),
+            line(
+                "Content follows the fingers",
+                "Touchpad: drag two fingers up to scroll down, as on Windows.",
+                toggler(mouse.natural_scroll)
+                    .on_toggle(Message::SetNaturalScroll)
+                    .size(20.0)
+                    .into(),
+            ),
+            line(
+                "Left-handed",
+                "Swap the left and right mouse buttons.",
+                toggler(mouse.left_handed)
+                    .on_toggle(Message::SetLeftHanded)
+                    .size(20.0)
+                    .into(),
+            ),
+        ]
+        .spacing(space::MD);
+        block(p, "Mouse & touchpad", list.into())
+    }
+
+    fn printers_page(&self, p: Palette) -> Element<'_, Message> {
+        let mut page = Column::new().spacing(space::MD);
+        let mut list = Column::new().spacing(space::XS);
+        match &self.printers {
+            None => list = list.push(ui::note(p, "Looking for printers\u{2026}")),
+            Some(Err(problem)) => list = list.push(ui::problem(p, problem.as_str())),
+            Some(Ok(found)) if found.is_empty() => {
+                list = list.push(ui::note(
+                    p,
+                    "No printer found. Turn the printer on, and connect it to the same Wi-Fi network as \
+                     this computer, or with a USB cable. It appears here by itself; then press Refresh.",
+                ));
+            }
+            Some(Ok(found)) => {
+                for printer in found {
+                    let mut detail = printer.state.clone();
+                    if printer.default {
+                        detail = if detail.is_empty() {
+                            "Default".into()
+                        } else {
+                            format!("Default \u{00b7} {detail}")
+                        };
+                    }
+                    let mut buttons = row![].spacing(space::SM);
+                    if !printer.default {
+                        buttons = buttons.push(ui::secondary(
+                            p,
+                            "Make default",
+                            (!self.busy).then(|| Message::SetDefaultPrinter(printer.name.clone())),
+                        ));
+                    }
+                    buttons = buttons.push(ui::secondary(
+                        p,
+                        "Print test page",
+                        (!self.busy).then(|| Message::TestPage(printer.name.clone())),
+                    ));
+                    list = list.push(
+                        row![
+                            column![
+                                text(printer.title.clone()).size(type_size::BODY),
+                                ui::note(p, detail)
+                            ]
+                            .spacing(2.0)
+                            .width(Fill),
+                            buttons,
+                        ]
+                        .padding([space::SM, 0.0])
+                        .align_y(Alignment::Center),
+                    );
+                }
+            }
+        }
+        page = page.push(block(p, "Printers", list.into()));
+        if let Some(note) = &self.printer_note {
+            page = page.push(ui::note(p, note.as_str()));
+        }
+        page = page.push(ui::secondary(
+            p,
+            "Refresh",
+            (!self.busy).then_some(Message::Open(Page::Printers)),
+        ));
+        page = page.push(ui::note(
+            p,
+            "Most printers from the last ten years work without a driver: apps such as LibreOffice and \
+             Firefox list them in their Print window. Press Ctrl+P to print.",
+        ));
+        page = page.push(card(
+            p,
+            "Advanced printer settings",
+            Some("Add a printer by its address, older printers that need a driver, and print queues."),
+            ui::secondary(
+                p,
+                "Open",
+                Some(Message::Run(&["xdg-open", "http://localhost:631/"])),
+            ),
+        ));
         page.into()
     }
 
@@ -1051,6 +1402,15 @@ impl Settings {
 
     fn time_page(&self, p: Palette) -> Element<'_, Message> {
         let mut page = Column::new().spacing(space::MD);
+        page = page.push(self.keyboard_settings(p));
+        page = page.push(card(
+            p,
+            "24-hour clock",
+            Some("13:45 instead of 1:45 PM on the taskbar."),
+            toggler(self.prefs.clock.hours_24)
+                .on_toggle(Message::SetHours24)
+                .size(20.0),
+        ));
         page = page.push(card(
             p,
             "Set the time automatically",
@@ -1108,6 +1468,50 @@ impl Settings {
             page = page.push(block_owned(p, what, ask.into()));
         }
         page.into()
+    }
+
+    fn keyboard_settings(&self, p: Palette) -> Element<'_, Message> {
+        let layouts = &self.prefs.keyboard.layouts;
+        let mut list = Column::new().spacing(space::XS);
+        for (index, layout) in layouts.iter().enumerate() {
+            let mut buttons = row![].spacing(space::SM);
+            if index > 0 {
+                buttons = buttons.push(ui::secondary(
+                    p,
+                    "Make default",
+                    Some(Message::MakeLayoutDefault(index)),
+                ));
+            }
+            if layouts.len() > 1 {
+                buttons = buttons.push(ui::secondary(p, "Remove", Some(Message::RemoveLayout(index))));
+            }
+            let mut name = config::layout_name(layout);
+            if index == 0 {
+                name.push_str(" (default)");
+            }
+            list = list.push(
+                row![text(name).size(type_size::BODY).width(Fill), buttons]
+                    .padding([space::XS, 0.0])
+                    .align_y(Alignment::Center),
+            );
+        }
+        let more: Vec<LayoutChoice> = LAYOUTS
+            .iter()
+            .filter(|(id, _, _)| !layouts.iter().any(|l| l == id))
+            .map(|(id, name, _)| LayoutChoice(id, name))
+            .collect();
+        if layouts.len() < 4 {
+            list = list.push(
+                pick_list(more, None::<LayoutChoice>, Message::AddLayout)
+                    .placeholder("Add a language")
+                    .width(280),
+            );
+        }
+        list = list.push(ui::note(
+            p,
+            "Switch between them with Alt+Shift or Win+Space, or click the language on the taskbar.",
+        ));
+        block(p, "Keyboard languages", list.into())
     }
 
     fn update_page(&self, p: Palette) -> Element<'_, Message> {

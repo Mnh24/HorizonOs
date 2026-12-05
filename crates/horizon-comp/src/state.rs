@@ -119,6 +119,11 @@ pub struct Horizon {
     pub super_alone: bool,
     /// Alt+Tab opened the shell's switcher; letting go of Alt chooses.
     pub switching: bool,
+    /// Keyboard languages, mouse, and screen-off and sleep times.
+    pub prefs: crate::prefs::Prefs,
+    /// Lets a playing video keep the screen on. Kept alive.
+    #[allow(dead_code)]
+    pub idle_inhibit_state: smithay::wayland::idle_inhibit::IdleInhibitManagerState,
 }
 
 impl Horizon {
@@ -140,6 +145,7 @@ impl Horizon {
         let pointer_gestures_state = PointerGesturesState::new::<Self>(&dh);
         let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, |_| true);
         let toplevel_list = crate::windows::ToplevelList::new(&dh);
+        let idle_inhibit_state = smithay::wayland::idle_inhibit::IdleInhibitManagerState::new::<Self>(&dh);
 
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
         seat.add_keyboard(Default::default(), 400, 30)
@@ -177,7 +183,7 @@ impl Horizon {
             )
             .expect("could not watch the Wayland display");
 
-        Self {
+        let mut state = Self {
             start_time: Instant::now(),
             socket_name,
             display_handle: dh,
@@ -210,7 +216,11 @@ impl Horizon {
             switch_console: None,
             super_alone: false,
             switching: false,
-        }
+            prefs: crate::prefs::Prefs::load(),
+            idle_inhibit_state,
+        };
+        state.apply_prefs();
+        state
     }
 
     pub fn keyboard(&self) -> KeyboardHandle<Self> {

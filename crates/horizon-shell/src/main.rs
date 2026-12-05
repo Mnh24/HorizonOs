@@ -266,6 +266,8 @@ enum AppIcon {
 #[derive(Debug, Clone)]
 enum Message {
     Tick,
+    /// The taskbar's language button: switch keyboard language.
+    NextLayout,
     /// The watcher read the system state and it differs from before.
     StatusChanged(Status),
     /// Session mode: a surface is ready to be drawn on and take input.
@@ -412,6 +414,9 @@ struct Shell {
     wallpaper_image: Option<(PathBuf, image::Handle)>,
     /// Notifications on the Notifications page, newest first.
     notifications: Vec<Notification>,
+    /// The keyboard language in use and how many there are, as the
+    /// compositor last wrote them.
+    keyboard: (String, usize),
     networks: Vec<WifiNetwork>,
     /// The network chosen in the list: its buttons and password field show.
     picked: Option<String>,
@@ -491,6 +496,7 @@ impl Shell {
             page: QuickPage::Main,
             power_menu: false,
             notifications: Vec::new(),
+            keyboard: read_keyboard(),
             desktop_dir: desktop::desktop_dir(),
             desktop_items: Vec::new(),
             desktop_selected: None,
@@ -944,7 +950,20 @@ impl Shell {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::NextLayout => {
+                // The compositor switches; the file it writes tells us.
+                std::thread::spawn(|| {
+                    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+                        use std::io::Write;
+                        let path = PathBuf::from(dir).join("horizon-comp.sock");
+                        if let Ok(mut stream) = std::os::unix::net::UnixStream::connect(path) {
+                            let _ = writeln!(stream, "next-layout");
+                        }
+                    }
+                });
+            }
             Message::Tick => {
+                self.keyboard = read_keyboard();
                 self.now = Local::now();
                 self.reload_config_if_changed();
                 self.refresh_desktop();
@@ -1528,13 +1547,30 @@ fn pointer() -> iced::Point {
     iced::Point::new(x, y)
 }
 
+/// `$XDG_RUNTIME_DIR/horizon-keyboard`, written by horizon-comp: the
+/// keyboard language in use, and how many the user has.
+fn keyboard_file() -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join("horizon-keyboard"))
+}
+
+fn read_keyboard() -> (String, usize) {
+    let text = keyboard_file()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .unwrap_or_default();
+    let mut lines = text.lines();
+    let id = lines.next().unwrap_or("us").trim().to_string();
+    let count = lines.next().and_then(|n| n.trim().parse().ok()).unwrap_or(1);
+    (id, count)
+}
+
 /// How often the watcher looks for changes.
 const WATCH_EVERY: Duration = Duration::from_secs(1);
 /// How often it reads the network, sound and battery state, in watch steps.
 const STATUS_STEPS: u32 = 15;
 
 /// Sends `Tick` only when something the shell shows may have changed: the
-/// clock's minute, the settings file or the Desktop folder; and
+/// clock's minute, the settings file, the Desktop folder or the keyboard
+/// language; and
 /// `StatusChanged` when the system state differs from the last reading.
 fn watch_changes() -> impl iced::futures::Stream<Item = Message> {
     use iced::futures::{SinkExt, StreamExt};
@@ -1544,11 +1580,13 @@ fn watch_changes() -> impl iced::futures::Stream<Item = Message> {
         std::thread::spawn(move || {
             let config = Config::default_path();
             let desktop = desktop::desktop_dir();
+            let keyboard = keyboard_file();
             let stamp = || {
                 (
                     Local::now().format("%Y-%m-%d %H:%M").to_string(),
                     config.as_deref().and_then(modified),
                     desktop.as_deref().and_then(modified),
+                    keyboard.as_deref().and_then(modified),
                 )
             };
             let mut last = stamp();

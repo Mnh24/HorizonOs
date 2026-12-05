@@ -53,6 +53,11 @@ enable NetworkManager.service multi-user.target
 enable systemd-resolved.service sysinit.target
 enable systemd-timesyncd.service sysinit.target
 enable bluetooth.service bluetooth.target
+# Printing starts when something prints; Avahi finds network printers.
+enable cups.socket sockets.target
+enable cups.path multi-user.target
+enable avahi-daemon.service multi-user.target
+enable power-profiles-daemon.service graphical.target
 # NetworkManager manages all connections; Arch's networkd files would fight it.
 rm -rf "$root/etc/systemd/network" "$root/etc/systemd/networkd.conf.d" "$root/etc/systemd/system/systemd-networkd-wait-online.service.d"
 mkdir -p "$root/etc/systemd/system/multi-user.target.wants"
@@ -115,6 +120,7 @@ file_permissions=(
   ["/usr/local/bin/horizon-update"]="0:0:755"
   ["/usr/local/bin/horizon-lock"]="0:0:755"
   ["/usr/local/bin/horizon-notifications"]="0:0:755"
+  ["/usr/local/bin/horizon-keys"]="0:0:755"
 )
 PERMISSIONS
 

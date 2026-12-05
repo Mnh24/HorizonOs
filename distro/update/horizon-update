@@ -94,6 +94,13 @@ apply_unpacked() {
     systemctl daemon-reload 2>/dev/null || true
     udevadm control --reload 2>/dev/null || true
     install_packages "$packages_file"
+    # Services that new parts need (printing, power modes).
+    local unit
+    for unit in cups.socket avahi-daemon.service power-profiles-daemon.service; do
+        if [ -f "/usr/lib/systemd/system/$unit" ] && ! systemctl -q is-enabled "$unit" 2>/dev/null; then
+            systemctl enable --now "$unit" 2>/dev/null || true
+        fi
+    done
     echo "$version" >"$version_file"
     echo "HorizonOS $version is installed."
 }
@@ -253,6 +260,13 @@ main() {
         echo "HorizonOS is up to date."
         # Parts an update from a file could not install without internet.
         install_packages "$packages_file"
+    # Services that new parts need (printing, power modes).
+    local unit
+    for unit in cups.socket avahi-daemon.service power-profiles-daemon.service; do
+        if [ -f "/usr/lib/systemd/system/$unit" ] && ! systemctl -q is-enabled "$unit" 2>/dev/null; then
+            systemctl enable --now "$unit" 2>/dev/null || true
+        fi
+    done
     fi
 
     update_system

@@ -40,6 +40,8 @@ pub enum Shortcut {
     Console(i32),
     /// Win+L: lock the computer.
     Lock,
+    /// Win+D: show the desktop, or bring the windows back.
+    ShowDesktop,
 }
 
 impl Horizon {
@@ -96,6 +98,12 @@ impl Horizon {
                                     Keysym::e | Keysym::E => Some(Shortcut::Run("thunar")),
                                     Keysym::t | Keysym::T => Some(Shortcut::Run("foot")),
                                     Keysym::l | Keysym::L => Some(Shortcut::Lock),
+                                    Keysym::d | Keysym::D => Some(Shortcut::ShowDesktop),
+                                    Keysym::i | Keysym::I => Some(Shortcut::Run("horizon-settings")),
+                                    Keysym::a | Keysym::A => {
+                                        Some(Shortcut::Run("horizon-shell --toggle quick"))
+                                    }
+                                    Keysym::s => Some(Shortcut::Start),
                                     Keysym::n | Keysym::N => {
                                         Some(Shortcut::Run("horizon-shell --toggle notifications"))
                                     }
@@ -116,6 +124,9 @@ impl Horizon {
                             if sym == Keysym::Print {
                                 return FilterResult::Intercept(Shortcut::Screenshot);
                             }
+                            if let Some(command) = special_key(sym) {
+                                return FilterResult::Intercept(Shortcut::Run(command));
+                            }
                             if modifiers.alt && sym == Keysym::F4 {
                                 return FilterResult::Intercept(Shortcut::Close);
                             }
@@ -129,6 +140,8 @@ impl Horizon {
                         FilterResult::Forward
                     },
                 );
+                // Alt+Shift or Win+Space may have switched the language.
+                self.layout_changed();
                 if let Some(shortcut) = shortcut {
                     self.shortcut(shortcut);
                 }
@@ -302,6 +315,14 @@ impl Horizon {
     pub fn shortcut(&mut self, shortcut: Shortcut) {
         match shortcut {
             Shortcut::Lock => crate::spawn("horizon-lock"),
+            Shortcut::ShowDesktop => {
+                // Pressed again: the windows come back, as on Windows.
+                if self.space.elements().next().is_none() && !self.desktop_hidden.is_empty() {
+                    self.bring_back();
+                } else {
+                    self.show_desktop();
+                }
+            }
             Shortcut::Start => crate::spawn("horizon-shell --toggle start"),
             Shortcut::Close => {
                 let focus = self.keyboard().current_focus();
@@ -384,4 +405,20 @@ impl Horizon {
             self.needs_redraw = true;
         }
     }
+}
+
+/// The laptop's volume, brightness and media keys.
+fn special_key(sym: Keysym) -> Option<&'static str> {
+    Some(match sym {
+        Keysym::XF86_AudioRaiseVolume => "horizon-keys volume-up",
+        Keysym::XF86_AudioLowerVolume => "horizon-keys volume-down",
+        Keysym::XF86_AudioMute => "horizon-keys mute",
+        Keysym::XF86_AudioMicMute => "horizon-keys mic-mute",
+        Keysym::XF86_MonBrightnessUp => "horizon-keys brightness-up",
+        Keysym::XF86_MonBrightnessDown => "horizon-keys brightness-down",
+        Keysym::XF86_AudioPlay | Keysym::XF86_AudioPause => "horizon-keys play-pause",
+        Keysym::XF86_AudioNext => "horizon-keys next",
+        Keysym::XF86_AudioPrev => "horizon-keys previous",
+        _ => return None,
+    })
 }

@@ -168,6 +168,14 @@ pub fn headless(size: (i32, i32), after_start: impl FnOnce(&Horizon, bool)) -> R
             TimeoutAction::ToDuration(FRAME)
         })
         .map_err(|e| e.to_string())?;
+    // Settings changes (keyboard languages); no screen to turn off here.
+    event_loop
+        .handle()
+        .insert_source(Timer::from_duration(crate::prefs::CHECK_EVERY), |_, _, state| {
+            state.check_prefs();
+            TimeoutAction::ToDuration(crate::prefs::CHECK_EVERY)
+        })
+        .map_err(|e| e.to_string())?;
 
     event_loop
         .run(None, &mut state, |_| {})

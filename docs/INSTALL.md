@@ -222,6 +222,34 @@ starts by itself.
 | `Print Screen` | Screenshot of the whole screen, saved in Pictures/Screenshots |
 | `Win+Shift+S` | Screenshot of an area you pick |
 | `Ctrl+Shift+Esc` | Task manager |
+| `Win+D` | Show the desktop; press again to bring the windows back |
+| `Win+I` | Settings |
+| `Win+A` | Quick settings (Wi-Fi, sound, brightness) |
+| `Alt+Shift` or `Win+Space` | Switch keyboard language (for example English and Arabic) |
+| Volume, mute, brightness and play keys | Work as on Windows, and show the new level |
+
+## Typing in Arabic and other languages
+
+The installer asks for a second keyboard language ("Also type in"). To add
+or remove one later: **Settings → Time & language → Keyboard languages**.
+With two or more, the taskbar shows the one in use (`ENG`, `ARA`); click it,
+or press `Alt+Shift` or `Win+Space`, to switch.
+
+## Printing
+
+Printers made in the last ten years usually need no setup: turn the printer
+on and connect it to the same Wi-Fi as the computer, or with a USB cable,
+then print from any app with `Ctrl+P`. **Settings → Printers** lists them,
+chooses the default one and prints a test page. Older printers that need a
+driver: **Advanced printer settings** there.
+
+## Power and sleep
+
+**Settings → System → Power & sleep**: the power mode (best battery life,
+balanced, best performance), when the screen turns off (10 minutes at
+first), and when the computer sleeps (after 20 minutes on battery; never
+when plugged in, at first). A playing video keeps the screen on. Closing a
+laptop's lid also puts it to sleep.
 
 ## Laptop touchpad
 
@@ -236,7 +264,9 @@ starts by itself.
 | Three or four fingers up | Bring those windows back, or open the Start menu |
 | Three or four fingers left or right | Switch to the previous or next window |
 
-The touchpad ignores your palm while you type. On the classic desktop,
+The touchpad ignores your palm while you type. Pointer speed, tap to click,
+scroll direction and left-handed buttons are in **Settings → Bluetooth &
+devices → Mouse & touchpad**. On the classic desktop,
 tapping, scrolling and pinch-to-zoom work, but the three- and four-finger
 swipes do not.
 

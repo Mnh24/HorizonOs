@@ -16,6 +16,10 @@ pub struct Config {
     pub taskbar: Taskbar,
     pub welcome: Welcome,
     pub desktop: Desktop,
+    pub keyboard: Keyboard,
+    pub mouse: Mouse,
+    pub power: Power,
+    pub clock: Clock,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -89,6 +93,160 @@ impl Default for Welcome {
     }
 }
 
+/// Keyboard languages. Alt+Shift or Win+Space switches between them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Keyboard {
+    /// XKB layouts, first is the default: `"us"`, `"ara"`, or with a
+    /// variant, `"iq(ku_ara)"`.
+    pub layouts: Vec<String>,
+}
+
+impl Default for Keyboard {
+    fn default() -> Self {
+        Self {
+            layouts: vec!["us".into()],
+        }
+    }
+}
+
+impl Keyboard {
+    /// The XKB layout and variant lists, e.g. `("us,iq", ",ku_ara")`.
+    pub fn xkb_names(&self) -> (String, String) {
+        let mut layouts = Vec::new();
+        let mut variants = Vec::new();
+        for entry in self.layouts.iter().filter(|l| !l.trim().is_empty()).take(4) {
+            match entry.trim().split_once('(') {
+                Some((layout, variant)) => {
+                    layouts.push(layout.to_string());
+                    variants.push(variant.trim_end_matches(')').to_string());
+                }
+                None => {
+                    layouts.push(entry.trim().to_string());
+                    variants.push(String::new());
+                }
+            }
+        }
+        if layouts.is_empty() {
+            layouts.push("us".into());
+            variants.push(String::new());
+        }
+        (layouts.join(","), variants.join(","))
+    }
+}
+
+/// Keyboard languages offered in Settings: XKB id, name, taskbar label.
+pub const LAYOUTS: &[(&str, &str, &str)] = &[
+    ("us", "English (United States)", "ENG"),
+    ("gb", "English (United Kingdom)", "ENG"),
+    ("ara", "Arabic", "ARA"),
+    ("iq(ku_ara)", "Kurdish (Arabic script)", "KUR"),
+    ("tr(ku)", "Kurdish (Latin script)", "KUR"),
+    ("ir", "Persian", "FA"),
+    ("tr", "Turkish", "TR"),
+    ("fr", "French", "FR"),
+    ("de", "German", "DE"),
+    ("es", "Spanish", "ES"),
+    ("it", "Italian", "IT"),
+    ("pt", "Portuguese", "PT"),
+    ("ru", "Russian", "RU"),
+    ("ua", "Ukrainian", "UK"),
+    ("in(urd-phonetic)", "Urdu", "UR"),
+    ("in(hin-wx)", "Hindi", "HI"),
+    ("cn", "Chinese", "ZH"),
+    ("il", "Hebrew", "HE"),
+    ("gr", "Greek", "EL"),
+];
+
+/// The name of a keyboard language for people, e.g. "Arabic".
+pub fn layout_name(id: &str) -> String {
+    LAYOUTS
+        .iter()
+        .find(|(layout, _, _)| *layout == id)
+        .map(|(_, name, _)| name.to_string())
+        .unwrap_or_else(|| id.to_string())
+}
+
+/// The short label shown in the taskbar, e.g. "ENG".
+pub fn layout_label(id: &str) -> String {
+    LAYOUTS
+        .iter()
+        .find(|(layout, _, _)| *layout == id)
+        .map(|(_, _, label)| label.to_string())
+        .unwrap_or_else(|| id.split('(').next().unwrap_or(id).to_uppercase())
+}
+
+/// Switches between keyboard languages, as on Windows.
+pub const KEYBOARD_SWITCH_OPTIONS: &str = "grp:alt_shift_toggle,grp:win_space_toggle";
+
+/// Mouse and touchpad.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Mouse {
+    /// Pointer speed, from -1 (slow) to 1 (fast).
+    pub speed: f64,
+    /// Touchpad: a tap is a click.
+    pub tap_to_click: bool,
+    /// Touchpad: the content follows the fingers (as on Windows).
+    pub natural_scroll: bool,
+    /// Swap the left and right buttons.
+    pub left_handed: bool,
+}
+
+impl Default for Mouse {
+    fn default() -> Self {
+        Self {
+            speed: 0.0,
+            tap_to_click: true,
+            natural_scroll: true,
+            left_handed: false,
+        }
+    }
+}
+
+/// When the screen turns off and the computer sleeps. 0 means never.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Power {
+    pub screen_off_minutes: u32,
+    pub sleep_on_battery_minutes: u32,
+    pub sleep_plugged_in_minutes: u32,
+}
+
+impl Default for Power {
+    fn default() -> Self {
+        Self {
+            screen_off_minutes: 10,
+            sleep_on_battery_minutes: 20,
+            sleep_plugged_in_minutes: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Clock {
+    /// 13:45 instead of 1:45 PM.
+    pub hours_24: bool,
+}
+
+impl Default for Clock {
+    fn default() -> Self {
+        Self { hours_24: true }
+    }
+}
+
+impl Clock {
+    /// The `chrono` format of the time.
+    pub fn time_format(&self) -> &'static str {
+        if self.hours_24 {
+            "%H:%M"
+        } else {
+            "%-I:%M %p"
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum Error {
     Io(io::Error),
@@ -157,6 +315,18 @@ mod tests {
         assert!(config.welcome.show_at_startup);
         assert!(config.appearance.glass);
         assert!(!config.desktop.classic);
+        assert_eq!(config.keyboard.layouts, ["us"]);
+        assert_eq!(config.power.screen_off_minutes, 10);
+    }
+
+    #[test]
+    fn keyboard_layouts_become_xkb_names() {
+        let keyboard = Keyboard {
+            layouts: vec!["us".into(), "iq(ku_ara)".into(), "ara".into()],
+        };
+        assert_eq!(keyboard.xkb_names(), ("us,iq,ara".into(), ",ku_ara,".into()));
+        let empty = Keyboard { layouts: vec![] };
+        assert_eq!(empty.xkb_names(), ("us".into(), "".into()));
     }
 
     #[test]

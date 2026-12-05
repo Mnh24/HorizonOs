@@ -421,15 +421,37 @@ fn taskbar(shell: &Shell) -> Element<'_, Message> {
         .on_press(Message::Toggle(Panel::Quick));
 
     let clock = column![
-        text(shell.now.format("%H:%M").to_string()).size(type_size::CAPTION + 1.0),
+        text(shell.now.format(shell.config.clock.time_format()).to_string()).size(type_size::CAPTION + 1.0),
         text(shell.now.format("%-d %b %Y").to_string()).size(type_size::CAPTION),
     ]
     .spacing(1.0)
     .align_x(Alignment::End);
 
+    // The keyboard language, as on Windows, when there is more than one.
+    let (layout, layouts) = &shell.keyboard;
+    let language: Element<'_, Message> = if *layouts > 1 {
+        let button = button(
+            container(text(horizon_core::config::layout_label(layout)).size(type_size::CAPTION + 1.0))
+                .center_y(40.0),
+        )
+        .padding([0.0, space::SM])
+        .style(style::ghost(p, false, radius::CONTROL))
+        .on_press(Message::NextLayout);
+        hint(
+            button.into(),
+            &format!(
+                "{}. Switch with Alt+Shift or Win+Space",
+                horizon_core::config::layout_name(layout)
+            ),
+        )
+    } else {
+        row![].into()
+    };
+
     let bar = row![
         left,
         gap::horizontal(),
+        language,
         hint(status.into(), "Quick settings"),
         container(clock).padding([0.0, space::SM]),
     ]
