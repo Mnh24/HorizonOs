@@ -35,6 +35,13 @@ pub struct Appearance {
     /// A picture for the desktop. `None`: the HorizonOS sky.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wallpaper: Option<PathBuf>,
+    /// Text and app size: 1.0 is normal, 1.25 and 1.5 are larger.
+    #[serde(default = "normal_size")]
+    pub text_size: f32,
+}
+
+fn normal_size() -> f32 {
+    1.0
 }
 
 fn yes() -> bool {
@@ -48,6 +55,7 @@ impl Default for Appearance {
             glass: true,
             schedule: Schedule::default(),
             wallpaper: None,
+            text_size: 1.0,
         }
     }
 }

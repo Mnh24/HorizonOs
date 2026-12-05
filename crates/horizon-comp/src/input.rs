@@ -32,7 +32,7 @@ pub enum Shortcut {
     Maximize,
     /// Win+Down: minimise.
     Minimize,
-    /// Win+E, Win+T, Ctrl+Shift+Esc: open Files, a terminal, the task manager.
+    /// Win+E, Win+T, Ctrl+Shift+Esc or Ctrl+Alt+Delete: open Files, a terminal, the task manager.
     Run(&'static str),
     /// Print Screen: save a screenshot in Pictures/Screenshots.
     Screenshot,
@@ -118,7 +118,9 @@ impl Horizon {
                                     return FilterResult::Intercept(shortcut);
                                 }
                             }
-                            if modifiers.ctrl && modifiers.shift && sym == Keysym::Escape {
+                            if (modifiers.ctrl && modifiers.shift && sym == Keysym::Escape)
+                                || (modifiers.ctrl && modifiers.alt && sym == Keysym::Delete)
+                            {
                                 return FilterResult::Intercept(Shortcut::Run("xfce4-taskmanager"));
                             }
                             if sym == Keysym::Print {

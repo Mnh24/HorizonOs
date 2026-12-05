@@ -414,6 +414,8 @@ struct Shell {
     wallpaper_image: Option<(PathBuf, image::Handle)>,
     /// Notifications on the Notifications page, newest first.
     notifications: Vec<Notification>,
+    /// Settings pages the Start menu search finds.
+    shortcuts: Vec<App>,
     /// The keyboard language in use and how many there are, as the
     /// compositor last wrote them.
     keyboard: (String, usize),
@@ -496,6 +498,7 @@ impl Shell {
             page: QuickPage::Main,
             power_menu: false,
             notifications: Vec::new(),
+            shortcuts: apps::settings_shortcuts(),
             keyboard: read_keyboard(),
             desktop_dir: desktop::desktop_dir(),
             desktop_items: Vec::new(),
@@ -588,7 +591,12 @@ impl Shell {
     }
 
     fn results(&self) -> Vec<&App> {
-        apps::search(&self.apps, &self.query)
+        let mut found = apps::search(&self.apps, &self.query);
+        // Settings pages after the apps, as Windows search shows them.
+        if !self.query.trim().is_empty() {
+            found.extend(apps::search(&self.shortcuts, &self.query).into_iter().take(4));
+        }
+        found
     }
 
     /// The apps pinned to the taskbar and the Start menu: the configured
@@ -845,7 +853,7 @@ impl Shell {
     }
 
     fn launch(&mut self, id: &str) -> Task<Message> {
-        let Some(app) = self.apps.iter().find(|app| app.id == id) else {
+        let Some(app) = self.apps.iter().chain(&self.shortcuts).find(|app| app.id == id) else {
             return Task::none();
         };
         match app.launch() {

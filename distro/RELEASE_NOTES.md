@@ -19,7 +19,7 @@ can put HorizonOS next to Windows; back up your files before installing.
 ## How to install
 
 The full guide, with pictures, is
-[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.3.0/docs/INSTALL.md).
+[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.3.1/docs/INSTALL.md).
 
 **Virtual machine (VirtualBox)**
 
@@ -73,6 +73,25 @@ now**. A downloaded update file in *Downloads* is listed in the same window.
 New features in 0.2.x need a few Arch packages (swaylock, mako, flatpak,
 GParted, GNOME Disks). The update installs them when the computer is online;
 if it was offline, run HorizonOS Update again later.
+
+## New in 0.3.1
+
+More of the Windows 11 tools people reach for every day:
+
+- **Search settings from Start**: type "wifi", "printer", "storage" or
+  "mouse" in the Start menu to open that setting.
+- **Storage** (Settings): how full the disk is, and one-click cleanup of the
+  Recycle Bin, temporary files and kept update files.
+- **Startup apps** (Settings → Apps): choose which apps open by themselves
+  when you sign in.
+- **Airplane mode** and **Mobile hotspot** (Settings → Network & internet).
+- **Microphone** level, mute and choice (Settings → System).
+- **Rename this computer** (Settings → About).
+- **Accessibility**: text size from 100% to 175%, transparency and dark mode.
+- **Low battery warnings** at 10% and 5%, and a daily **update available**
+  notice that opens HorizonOS Update when clicked.
+- **Ctrl+Alt+Delete** opens the Task Manager, as on Windows.
+- **Disk usage viewer** ("What uses space") shows which folders are big.
 
 ## New in 0.3.0
 

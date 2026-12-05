@@ -239,6 +239,122 @@ fn desktop_id(path: &Path) -> Option<String> {
     Some(path.file_stem()?.to_str()?.to_string())
 }
 
+/// Settings pages the Start menu finds by name, as Windows search does:
+/// (page word for `horizon-settings`, name, summary, keywords).
+const SETTINGS: &[(&str, &str, &str, &str)] = &[
+    (
+        "wifi",
+        "Wi-Fi",
+        "Settings: networks, hotspot, airplane mode",
+        "wifi wireless internet network hotspot airplane flight vpn ethernet",
+    ),
+    (
+        "bluetooth",
+        "Bluetooth",
+        "Settings: headphones, speakers, phones",
+        "bluetooth headphones earbuds speaker pair devices",
+    ),
+    (
+        "mouse",
+        "Mouse & touchpad",
+        "Settings: pointer speed, tap to click",
+        "mouse touchpad trackpad pointer cursor scroll click left-handed",
+    ),
+    (
+        "printers",
+        "Printers",
+        "Settings: printers and test page",
+        "printer printers print printing scanner",
+    ),
+    (
+        "sound",
+        "Sound",
+        "Settings: volume, speakers, microphone",
+        "sound volume speaker speakers microphone mic headphones audio mute",
+    ),
+    (
+        "display",
+        "Display brightness",
+        "Settings: screen brightness",
+        "display screen brightness monitor",
+    ),
+    (
+        "power",
+        "Power & sleep",
+        "Settings: battery, sleep, screen off",
+        "power battery sleep screen off energy saver performance",
+    ),
+    (
+        "personalisation",
+        "Wallpaper & colours",
+        "Settings: background, dark mode",
+        "wallpaper background theme dark light mode colour color personalize personalise",
+    ),
+    (
+        "apps",
+        "Default apps & startup",
+        "Settings: which app opens files, apps at sign-in",
+        "default apps open with startup autostart browser",
+    ),
+    (
+        "accounts",
+        "Your account & password",
+        "Settings: password, sign-in",
+        "account accounts user users password sign login",
+    ),
+    (
+        "time",
+        "Date, time & clock",
+        "Settings: time zone, 12- or 24-hour clock",
+        "date time clock zone timezone hour",
+    ),
+    (
+        "keyboard",
+        "Keyboard languages",
+        "Settings: Arabic and other keyboards",
+        "keyboard language languages arabic input typing layout kurdish",
+    ),
+    (
+        "storage",
+        "Storage",
+        "Settings: free space, clean up files",
+        "storage disk space free clean cleanup recycle trash temporary",
+    ),
+    (
+        "accessibility",
+        "Text size",
+        "Settings: make text and apps bigger",
+        "accessibility text size bigger larger font zoom scale",
+    ),
+    (
+        "update",
+        "HorizonOS Update",
+        "Settings: check for updates",
+        "update updates upgrade new version",
+    ),
+    (
+        "about",
+        "About this PC",
+        "Settings: computer name, memory, version",
+        "about computer pc name rename version memory ram processor specs system info",
+    ),
+];
+
+/// The Settings pages, as Start menu entries (id `settings:PAGE`).
+pub fn settings_shortcuts() -> Vec<App> {
+    SETTINGS
+        .iter()
+        .map(|(word, name, summary, keywords)| App {
+            id: format!("settings:{word}"),
+            name: name.to_string(),
+            summary: summary.to_string(),
+            exec: format!("horizon-settings {word}"),
+            icon: "preferences-system".into(),
+            keywords: keywords.split_whitespace().map(String::from).collect(),
+        })
+        .collect()
+}
+
 /// Apps matching `query`, best match first. An empty query returns everything.
 pub fn search<'a>(apps: &'a [App], query: &str) -> Vec<&'a App> {
     let query = query.trim().to_lowercase();
@@ -256,6 +372,15 @@ pub fn search<'a>(apps: &'a [App], query: &str) -> Vec<&'a App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_settings() {
+        let shortcuts = settings_shortcuts();
+        let found = search(&shortcuts, "wifi");
+        assert_eq!(found[0].exec, "horizon-settings wifi");
+        assert_eq!(search(&shortcuts, "arabic")[0].name, "Keyboard languages");
+        assert!(search(&shortcuts, "firefox").is_empty());
+    }
 
     const FIREFOX: &str = "\
 [Desktop Entry]

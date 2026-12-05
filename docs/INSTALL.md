@@ -221,12 +221,29 @@ starts by itself.
 | `Win+.` | Emoji |
 | `Print Screen` | Screenshot of the whole screen, saved in Pictures/Screenshots |
 | `Win+Shift+S` | Screenshot of an area you pick |
-| `Ctrl+Shift+Esc` | Task manager |
+| `Ctrl+Shift+Esc` or `Ctrl+Alt+Delete` | Task manager |
 | `Win+D` | Show the desktop; press again to bring the windows back |
 | `Win+I` | Settings |
 | `Win+A` | Quick settings (Wi-Fi, sound, brightness) |
+| `Win+S` | Search apps and settings (or just start typing in the Start menu) |
 | `Alt+Shift` or `Win+Space` | Switch keyboard language (for example English and Arabic) |
 | Volume, mute, brightness and play keys | Work as on Windows, and show the new level |
+
+## Settings you may look for
+
+| On Windows | In HorizonOS |
+| --- | --- |
+| Storage, Disk Cleanup | **Settings → Storage**: empty the Recycle Bin, delete temporary and update files |
+| Startup apps | **Settings → Apps → Startup apps**: add an app, or turn one off |
+| Airplane mode | **Settings → Network & internet** |
+| Mobile hotspot | **Settings → Network & internet → Mobile hotspot** (shares a cable connection over Wi-Fi) |
+| Microphone | **Settings → System → Microphone**: level, mute, which microphone |
+| Rename this PC | **Settings → About → Rename this computer** |
+| Text size | **Settings → Accessibility → Text size** (100% to 175%) |
+| Searching for a setting | Type it in the Start menu, for example "wifi", "printer" or "storage" |
+
+HorizonOS also warns when the battery is low (10%, and again at 5%), and
+says once a day when a new version is ready to install.
 
 ## Typing in Arabic and other languages
 

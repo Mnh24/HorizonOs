@@ -15,6 +15,8 @@ pub mod desktop;
 pub mod disks;
 pub mod printers;
 pub mod settings;
+pub mod startup;
+pub mod storage;
 pub mod store;
 pub mod system;
 pub mod theme;

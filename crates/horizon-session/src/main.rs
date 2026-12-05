@@ -4,6 +4,8 @@
 //! lasts as long as the compositor does; the shell is restarted if it crashes
 //! so that a shell bug never costs the user their open windows.
 
+mod reminders;
+
 use std::collections::BTreeSet;
 use std::env;
 use std::path::{Path, PathBuf};
@@ -68,10 +70,16 @@ fn run() -> Result<ExitCode, String> {
     env::set_var("XDG_SESSION_TYPE", "wayland");
     // Keyboard languages for the classic window manager and older (X11)
     // apps; horizon-comp reads them from the settings itself.
-    let keyboard = horizon_core::config::Config::default_path()
+    let config = horizon_core::config::Config::default_path()
         .and_then(|path| horizon_core::config::Config::load(&path).ok())
-        .unwrap_or_default()
-        .keyboard;
+        .unwrap_or_default();
+    // Settings > Accessibility > Text size, for GTK and Qt apps.
+    let text_size = config.appearance.text_size.clamp(1.0, 2.0);
+    if text_size > 1.0 {
+        env::set_var("GDK_DPI_SCALE", format!("{text_size}"));
+        env::set_var("QT_SCALE_FACTOR", format!("{text_size}"));
+    }
+    let keyboard = config.keyboard;
     let (layouts, variants) = keyboard.xkb_names();
     env::set_var("XKB_DEFAULT_LAYOUT", layouts);
     env::set_var("XKB_DEFAULT_VARIANT", variants);
@@ -146,6 +154,15 @@ fn run() -> Result<ExitCode, String> {
             .spawn()
             .ok()
     };
+    // Settings > Apps > Startup apps.
+    // Through sh, which understands the quoting of desktop files, and in
+    // the background so the app is not left as our child when it exits.
+    for command in horizon_core::startup::commands() {
+        let _ = Command::new("sh")
+            .args(["-c", &format!("{command} >/dev/null 2>&1 &")])
+            .status();
+    }
+    reminders::start();
     let mut shell_started = Instant::now();
     let mut failed_starts = 0;
 

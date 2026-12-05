@@ -1294,7 +1294,7 @@ checksum = "dfa686283ad6dd069f105e5ab091b04c62850d3e4cf5d67debad1933f55023df"
 
 [[package]]
 name = "horizon-clipboard"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "horizon-core",
  "horizon-ui",
@@ -1303,7 +1303,7 @@ dependencies = [
 
 [[package]]
 name = "horizon-comp"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bitflags 2.13.2",
  "horizon-core",
@@ -1314,7 +1314,7 @@ dependencies = [
 
 [[package]]
 name = "horizon-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "serde",
@@ -1324,7 +1324,7 @@ dependencies = [
 
 [[package]]
 name = "horizon-installer"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "horizon-core",
  "horizon-ui",
@@ -1333,14 +1333,14 @@ dependencies = [
 
 [[package]]
 name = "horizon-session"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "horizon-core",
 ]
 
 [[package]]
 name = "horizon-settings"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "horizon-core",
  "horizon-ui",
@@ -1350,7 +1350,7 @@ dependencies = [
 
 [[package]]
 name = "horizon-shell"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "horizon-core",
@@ -1363,7 +1363,7 @@ dependencies = [
 
 [[package]]
 name = "horizon-store"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "horizon-core",
  "horizon-ui",
@@ -1372,7 +1372,7 @@ dependencies = [
 
 [[package]]
 name = "horizon-ui"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "horizon-core",
@@ -1381,7 +1381,7 @@ dependencies = [
 
 [[package]]
 name = "horizon-updates"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "horizon-core",
  "horizon-ui",
@@ -1390,7 +1390,7 @@ dependencies = [
 
 [[package]]
 name = "horizon-welcome"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "horizon-core",

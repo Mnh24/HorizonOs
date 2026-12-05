@@ -72,8 +72,11 @@ pub fn app<State: 'static, Message: Send + std::fmt::Debug + 'static>(
     view: impl for<'a> Fn(&'a State) -> Element<'a, Message> + 'static,
     theme_of: impl Fn(&State) -> Theme + 'static,
 ) -> iced::Result {
+    // Settings > Accessibility > Text size.
+    let scale = load_config().appearance.text_size.clamp(1.0, 2.0);
     iced::application(boot, update, view)
         .title(title)
+        .scale_factor(move |_| scale)
         .theme(theme_of)
         .default_font(Font::with_name("Inter"))
         .window_size(size)

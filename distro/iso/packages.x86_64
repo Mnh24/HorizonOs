@@ -73,6 +73,7 @@ libnotify
 polkit-gnome
 gparted
 gnome-disk-utility
+baobab
 udisks2
 flatpak
 thunar

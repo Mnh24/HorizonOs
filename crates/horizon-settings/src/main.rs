@@ -8,10 +8,13 @@
 
 use std::path::PathBuf;
 
+use horizon_core::apps::{self, App};
 use horizon_core::config::{self, Config, LAYOUTS};
 use horizon_core::printers::{self, Printer};
 use horizon_core::settings::{self, About, Choice, DefaultApps};
-use horizon_core::system::{self, BluetoothDevice, Security, SoundOutput, Status, WifiNetwork};
+use horizon_core::startup::{self, StartupApp};
+use horizon_core::storage::{self, Storage};
+use horizon_core::system::{self, BluetoothDevice, Security, SoundOutput, Status, Volume, WifiNetwork};
 use horizon_core::theme::{space, type_size, Mode, Palette, Scheme};
 use horizon_ui as ui;
 use iced::widget::{
@@ -34,6 +37,7 @@ fn main() -> iced::Result {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
     System,
+    Storage,
     Network,
     Bluetooth,
     Printers,
@@ -41,13 +45,15 @@ enum Page {
     Apps,
     Accounts,
     Time,
+    Accessibility,
     Update,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 10] = [
+    const ALL: [Page; 12] = [
         Page::System,
+        Page::Storage,
         Page::Network,
         Page::Bluetooth,
         Page::Printers,
@@ -55,6 +61,7 @@ impl Page {
         Page::Apps,
         Page::Accounts,
         Page::Time,
+        Page::Accessibility,
         Page::Update,
         Page::About,
     ];
@@ -62,6 +69,7 @@ impl Page {
     fn name(self) -> &'static str {
         match self {
             Page::System => "System",
+            Page::Storage => "Storage",
             Page::Network => "Network & internet",
             Page::Bluetooth => "Bluetooth & devices",
             Page::Printers => "Printers",
@@ -69,6 +77,7 @@ impl Page {
             Page::Apps => "Apps",
             Page::Accounts => "Accounts",
             Page::Time => "Time & language",
+            Page::Accessibility => "Accessibility",
             Page::Update => "HorizonOS Update",
             Page::About => "About",
         }
@@ -77,16 +86,18 @@ impl Page {
     /// `horizon-settings PAGE` opens at a page: wifi, bluetooth, ...
     fn from_word(word: &str) -> Option<Page> {
         Some(match word {
-            "system" | "display" | "sound" | "power" | "battery" => Page::System,
-            "network" | "wifi" => Page::Network,
+            "system" | "display" | "sound" | "power" | "battery" | "microphone" => Page::System,
+            "storage" | "disk" | "cleanup" => Page::Storage,
+            "network" | "wifi" | "airplane" | "hotspot" => Page::Network,
             "bluetooth" | "mouse" | "touchpad" => Page::Bluetooth,
             "printers" | "printer" | "print" => Page::Printers,
             "personalisation" | "personalization" | "theme" => Page::Personalisation,
-            "apps" | "default-apps" => Page::Apps,
+            "apps" | "default-apps" | "startup" => Page::Apps,
             "accounts" | "password" => Page::Accounts,
             "time" | "language" | "keyboard" => Page::Time,
+            "accessibility" | "text-size" => Page::Accessibility,
             "update" | "updates" => Page::Update,
-            "about" => Page::About,
+            "about" | "rename" => Page::About,
             _ => return None,
         })
     }
@@ -97,7 +108,43 @@ impl Page {
 enum AdminChange {
     TimeZone(String),
     AutomaticTime(bool),
+    DeviceName(String),
+    CleanSystem,
 }
+
+impl AdminChange {
+    fn describe(&self) -> String {
+        match self {
+            AdminChange::TimeZone(zone) => format!("Change the time zone to {zone}"),
+            AdminChange::AutomaticTime(true) => "Set the time automatically".into(),
+            AdminChange::AutomaticTime(false) => "Stop setting the time automatically".into(),
+            AdminChange::DeviceName(name) => format!("Rename this computer to {name}"),
+            AdminChange::CleanSystem => "Delete kept update files and old system logs".into(),
+        }
+    }
+
+    fn run(self, password: &str) -> Result<(), String> {
+        match self {
+            AdminChange::TimeZone(zone) => settings::set_time_zone(password, &zone),
+            AdminChange::AutomaticTime(on) => settings::set_automatic_time(password, on),
+            AdminChange::DeviceName(name) => settings::set_device_name(password, &name),
+            AdminChange::CleanSystem => storage::clean_system(password),
+        }
+    }
+}
+
+/// An installed app in the "Add a startup app" list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AppPick(App);
+
+impl std::fmt::Display for AppPick {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0.name)
+    }
+}
+
+/// Text sizes offered, as on Windows.
+const TEXT_SIZES: [(f32, &str); 4] = [(1.0, "100%"), (1.25, "125%"), (1.5, "150%"), (1.75, "175%")];
 
 /// A keyboard language in the "Add a language" list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -158,7 +205,24 @@ enum Message {
     SoundOutputsRead(Vec<SoundOutput>),
     SetSoundOutput(u32),
     SetDoNotDisturb(bool),
+    SoundInputsRead(Vec<SoundOutput>),
+    MicrophoneRead(Option<Volume>),
+    MicrophoneVolume(f32),
+    MicrophoneReleased,
+    SetMicrophoneMuted(bool),
+    SetSoundInput(u32),
+    // Storage
+    StorageRead(Storage),
+    EmptyTrash,
+    CleanTemporary,
     // Network
+    AirplaneRead(Option<bool>),
+    SetAirplane(bool),
+    HotspotRead(Option<String>),
+    HotspotName(String),
+    HotspotPassword(String),
+    StartHotspot,
+    StopHotspot,
     SetWifi(bool),
     NetworksRead(Vec<WifiNetwork>),
     PickNetwork(String),
@@ -183,6 +247,14 @@ enum Message {
     // Apps
     DefaultsRead(Vec<DefaultApps>),
     SetDefault(usize, AppChoice),
+    StartupRead((Vec<StartupApp>, Vec<App>)),
+    AddStartup(AppPick),
+    SetStartup(String, bool),
+    RemoveStartup(String),
+    // Accessibility
+    SetTextSize(f32),
+    // About
+    DeviceName(String),
     // Accounts
     CurrentPassword(String),
     NewPassword(String),
@@ -236,6 +308,21 @@ struct Settings {
     brightness: f32,
     adjusting: bool,
     sound_outputs: Vec<SoundOutput>,
+    sound_inputs: Vec<SoundOutput>,
+    microphone: Option<Volume>,
+    microphone_level: f32,
+
+    storage: Option<Storage>,
+
+    airplane: Option<bool>,
+    /// The shared hotspot's name when it is on; `None` when off.
+    hotspot: Option<String>,
+    hotspot_name: String,
+    hotspot_password: String,
+
+    startup_apps: Vec<StartupApp>,
+    installed_apps: Vec<App>,
+    device_name: String,
 
     networks: Vec<WifiNetwork>,
     picked_network: Option<String>,
@@ -291,6 +378,17 @@ impl Settings {
             brightness: 0.0,
             adjusting: false,
             sound_outputs: Vec::new(),
+            sound_inputs: Vec::new(),
+            microphone: None,
+            microphone_level: 0.0,
+            storage: None,
+            airplane: None,
+            hotspot: None,
+            hotspot_name: settings::about().device_name,
+            hotspot_password: String::new(),
+            startup_apps: Vec::new(),
+            installed_apps: Vec::new(),
+            device_name: String::new(),
             networks: Vec::new(),
             picked_network: None,
             wifi_password: String::new(),
@@ -337,8 +435,12 @@ impl Settings {
             Page::System => Task::batch([
                 status,
                 ui::background(system::sound_outputs).map(Message::SoundOutputsRead),
+                ui::background(system::sound_inputs).map(Message::SoundInputsRead),
+                ui::background(system::microphone).map(Message::MicrophoneRead),
                 ui::background(printers::power_mode).map(Message::PowerModeRead),
             ]),
+            Page::Storage => ui::background(storage::read).map(Message::StorageRead),
+            Page::Accessibility => Task::none(),
             Page::Printers => {
                 self.printer_note = None;
                 ui::background(printers::list).map(Message::PrintersRead)
@@ -346,12 +448,22 @@ impl Settings {
             Page::Network => Task::batch([
                 status,
                 ui::background(system::wifi_networks).map(Message::NetworksRead),
+                ui::background(system::airplane_mode).map(Message::AirplaneRead),
+                ui::background(system::hotspot).map(Message::HotspotRead),
             ]),
             Page::Bluetooth => Task::batch([
                 status,
                 ui::background(system::bluetooth_devices).map(Message::BluetoothRead),
             ]),
-            Page::Apps => ui::background(settings::default_apps).map(Message::DefaultsRead),
+            Page::Apps => Task::batch([
+                ui::background(settings::default_apps).map(Message::DefaultsRead),
+                ui::background(|| {
+                    let mut installed = apps::discover(&apps::application_dirs());
+                    installed.sort_by_key(|app| app.name.to_lowercase());
+                    (startup::list(), installed)
+                })
+                .map(Message::StartupRead),
+            ]),
             Page::Accounts => {
                 self.password_changed = false;
                 self.account_problem = None;
@@ -438,6 +550,64 @@ impl Settings {
             Message::SoundOutputsRead(outputs) => self.sound_outputs = outputs,
             Message::SetSoundOutput(id) => return self.apply(move || system::set_sound_output(id)),
             Message::SetDoNotDisturb(on) => return self.apply(move || system::set_do_not_disturb(on)),
+            Message::SoundInputsRead(inputs) => self.sound_inputs = inputs,
+            Message::MicrophoneRead(volume) => {
+                if !self.adjusting {
+                    if let Some(volume) = volume {
+                        self.microphone_level = volume.level * 100.0;
+                    }
+                }
+                self.microphone = volume;
+            }
+            Message::MicrophoneVolume(level) => {
+                self.adjusting = true;
+                self.microphone_level = level;
+            }
+            Message::MicrophoneReleased => {
+                let level = self.microphone_level / 100.0;
+                return self.apply(move || system::set_microphone_volume(level));
+            }
+            Message::SetMicrophoneMuted(muted) => {
+                return self.apply(move || system::set_microphone_muted(muted));
+            }
+            Message::SetSoundInput(id) => return self.apply(move || system::set_sound_output(id)),
+
+            Message::StorageRead(found) => {
+                self.busy = false;
+                self.storage = Some(found);
+            }
+            Message::EmptyTrash => return self.apply(storage::empty_trash),
+            Message::CleanTemporary => return self.apply(storage::clean_temporary),
+
+            Message::AirplaneRead(on) => self.airplane = on,
+            Message::SetAirplane(on) => return self.apply(move || system::set_airplane_mode(on)),
+            Message::HotspotRead(name) => self.hotspot = name,
+            Message::HotspotName(name) => self.hotspot_name = name,
+            Message::HotspotPassword(password) => self.hotspot_password = password,
+            Message::StartHotspot => {
+                let (name, password) = (
+                    self.hotspot_name.trim().to_string(),
+                    self.hotspot_password.clone(),
+                );
+                return self.apply(move || system::start_hotspot(&name, &password));
+            }
+            Message::StopHotspot => return self.apply(system::stop_hotspot),
+
+            Message::StartupRead((startup_apps, installed)) => {
+                self.startup_apps = startup_apps;
+                self.installed_apps = installed;
+            }
+            Message::AddStartup(AppPick(app)) => return self.apply(move || startup::add(&app)),
+            Message::SetStartup(id, on) => return self.apply(move || startup::set_on(&id, on)),
+            Message::RemoveStartup(id) => return self.apply(move || startup::remove(&id)),
+
+            Message::SetTextSize(size) => {
+                self.prefs.appearance.text_size = size;
+                if let Err(problem) = ui::save_config(|c| c.appearance.text_size = size) {
+                    self.problem = Some(problem);
+                }
+            }
+            Message::DeviceName(name) => self.device_name = name,
 
             Message::SetWifi(on) => return self.apply(move || system::set_wifi(on)),
             Message::NetworksRead(networks) => self.networks = networks,
@@ -652,11 +822,7 @@ impl Settings {
                 };
                 let password = self.admin_password.clone();
                 self.busy = true;
-                return ui::background(move || match change {
-                    AdminChange::TimeZone(zone) => settings::set_time_zone(&password, &zone),
-                    AdminChange::AutomaticTime(on) => settings::set_automatic_time(&password, on),
-                })
-                .map(Message::AdminDone);
+                return ui::background(move || change.run(&password)).map(Message::AdminDone);
             }
             Message::AdminDone(result) => {
                 self.busy = false;
@@ -664,7 +830,8 @@ impl Settings {
                 match result {
                     Ok(()) => {
                         self.asking = None;
-                        return self.open(Page::Time);
+                        self.device_name.clear();
+                        return self.open(self.page);
                     }
                     Err(problem) => self.admin_problem = Some(problem),
                 }
@@ -702,6 +869,8 @@ impl Settings {
 
         let page = match self.page {
             Page::System => self.system_page(p),
+            Page::Storage => self.storage_page(p),
+            Page::Accessibility => self.accessibility_page(p),
             Page::Network => self.network_page(p),
             Page::Bluetooth => self.bluetooth_page(p),
             Page::Printers => self.printers_page(p),
@@ -717,6 +886,9 @@ impl Settings {
             content = content.push(ui::problem(p, problem.as_str()));
         }
         content = content.push(page);
+        if let Some(ask) = self.admin_ask(p) {
+            content = content.push(ask);
+        }
 
         ui::window(
             p,
@@ -806,6 +978,10 @@ impl Settings {
             }
         }
 
+        if let Some(microphone) = self.microphone {
+            page = page.push(self.microphone_settings(p, microphone));
+        }
+
         if let Some(quiet) = status.do_not_disturb {
             page = page.push(card(
                 p,
@@ -892,6 +1068,16 @@ impl Settings {
 
     fn network_page(&self, p: Palette) -> Element<'_, Message> {
         let mut page = Column::new().spacing(space::MD);
+        if let Some(airplane) = self.airplane {
+            page = page.push(card(
+                p,
+                "Airplane mode",
+                Some("Turn off Wi-Fi, Bluetooth and every other radio."),
+                toggler(airplane)
+                    .on_toggle_maybe((!self.busy).then_some(Message::SetAirplane))
+                    .size(20.0),
+            ));
+        }
         let Some(wifi_on) = self.status.wifi else {
             page = page.push(card(
                 p,
@@ -942,6 +1128,7 @@ impl Settings {
                 }
             }
             page = page.push(block(p, "Networks", list.into()));
+            page = page.push(self.hotspot_settings(p));
         }
         page.push(advanced_network(p)).into()
     }
@@ -1334,6 +1521,7 @@ impl Settings {
         }
         column![
             block(p, "Default apps", list.into()),
+            self.startup_settings(p),
             card(
                 p,
                 "Install and remove apps",
@@ -1430,43 +1618,6 @@ impl Settings {
             .placeholder("Choose")
             .width(260),
         ));
-        if let Some(change) = &self.asking {
-            let what = match change {
-                AdminChange::TimeZone(zone) => format!("Change the time zone to {zone}"),
-                AdminChange::AutomaticTime(true) => "Set the time automatically".to_string(),
-                AdminChange::AutomaticTime(false) => "Stop setting the time automatically".to_string(),
-            };
-            let mut ask = column![
-                ui::note(
-                    p,
-                    "This changes the whole computer. Type your password to allow it."
-                ),
-                text_input("Password", &self.admin_password)
-                    .id("admin-password")
-                    .secure(true)
-                    .on_input(Message::AdminPassword)
-                    .on_submit(Message::AdminConfirm)
-                    .padding(space::SM)
-                    .width(320)
-                    .style(ui::field(p)),
-            ]
-            .spacing(space::SM);
-            if let Some(problem) = &self.admin_problem {
-                ask = ask.push(ui::problem(p, problem.as_str()));
-            }
-            ask = ask.push(
-                row![
-                    ui::primary(
-                        p,
-                        "Allow",
-                        (!self.busy && !self.admin_password.is_empty()).then_some(Message::AdminConfirm)
-                    ),
-                    ui::secondary(p, "Cancel", Some(Message::AdminCancel)),
-                ]
-                .spacing(space::SM),
-            );
-            page = page.push(block_owned(p, what, ask.into()));
-        }
         page.into()
     }
 
@@ -1512,6 +1663,318 @@ impl Settings {
             "Switch between them with Alt+Shift or Win+Space, or click the language on the taskbar.",
         ));
         block(p, "Keyboard languages", list.into())
+    }
+
+    /// The password question for a change to the whole computer, under
+    /// whichever page asked for it.
+    fn admin_ask(&self, p: Palette) -> Option<Element<'_, Message>> {
+        let change = self.asking.as_ref()?;
+        let mut ask = column![
+            ui::note(
+                p,
+                "This changes the whole computer. Type your password to allow it."
+            ),
+            text_input("Password", &self.admin_password)
+                .id("admin-password")
+                .secure(true)
+                .on_input(Message::AdminPassword)
+                .on_submit(Message::AdminConfirm)
+                .padding(space::SM)
+                .width(320)
+                .style(ui::field(p)),
+        ]
+        .spacing(space::SM);
+        if let Some(problem) = &self.admin_problem {
+            ask = ask.push(ui::problem(p, problem.as_str()));
+        }
+        ask = ask.push(
+            row![
+                ui::primary(
+                    p,
+                    if self.busy { "Working\u{2026}" } else { "Allow" },
+                    (!self.busy && !self.admin_password.is_empty()).then_some(Message::AdminConfirm)
+                ),
+                ui::secondary(p, "Cancel", Some(Message::AdminCancel)),
+            ]
+            .spacing(space::SM),
+        );
+        Some(block_owned(p, change.describe(), ask.into()))
+    }
+
+    fn microphone_settings(&self, p: Palette, microphone: Volume) -> Element<'_, Message> {
+        let mut list = Column::new().spacing(space::SM);
+        list = list.push(
+            row![
+                slider(0.0..=100.0, self.microphone_level, Message::MicrophoneVolume)
+                    .on_release(Message::MicrophoneReleased)
+                    .width(220),
+                text(format!("{:.0}%", self.microphone_level))
+                    .size(type_size::CAPTION + 1.0)
+                    .width(40),
+                toggler(microphone.muted)
+                    .label("Mute")
+                    .on_toggle(Message::SetMicrophoneMuted)
+                    .size(20.0),
+            ]
+            .spacing(space::MD)
+            .align_y(Alignment::Center),
+        );
+        if self.sound_inputs.len() > 1 {
+            for input in &self.sound_inputs {
+                list = list.push(
+                    button(
+                        row![
+                            text(input.name.clone()).size(type_size::BODY).width(Fill),
+                            text(if input.default { "In use" } else { "" })
+                                .size(type_size::CAPTION)
+                                .color(ui::color(p.accent)),
+                        ]
+                        .align_y(Alignment::Center),
+                    )
+                    .width(Fill)
+                    .padding([space::SM, space::MD])
+                    .style(ui::list_button(p, input.default))
+                    .on_press_maybe((!input.default).then_some(Message::SetSoundInput(input.id))),
+                );
+            }
+        }
+        block(p, "Microphone", list.into())
+    }
+
+    fn hotspot_settings(&self, p: Palette) -> Element<'_, Message> {
+        let content: Element<'_, Message> = match &self.hotspot {
+            Some(name) => column![
+                ui::note(
+                    p,
+                    format!(
+                        "On: phones and laptops can join \u{201c}{name}\u{201d} to use this computer's internet."
+                    )
+                ),
+                ui::secondary(p, "Turn off", (!self.busy).then_some(Message::StopHotspot)),
+            ]
+            .spacing(space::SM)
+            .into(),
+            None => {
+                let ready = !self.busy
+                    && !self.hotspot_name.trim().is_empty()
+                    && self.hotspot_password.chars().count() >= 8;
+                column![
+                    ui::note(
+                        p,
+                        "Share this computer's internet (from a cable) with phones and other computers over Wi-Fi."
+                    ),
+                    row![
+                        text_input("Network name", &self.hotspot_name)
+                            .on_input(Message::HotspotName)
+                            .padding(space::SM)
+                            .width(200)
+                            .style(ui::field(p)),
+                        text_input("Password (8 or more)", &self.hotspot_password)
+                            .on_input(Message::HotspotPassword)
+                            .on_submit(Message::StartHotspot)
+                            .padding(space::SM)
+                            .width(200)
+                            .style(ui::field(p)),
+                        ui::primary(p, "Turn on", ready.then_some(Message::StartHotspot)),
+                    ]
+                    .spacing(space::SM)
+                    .align_y(Alignment::Center),
+                ]
+                .spacing(space::SM)
+                .into()
+            }
+        };
+        block(p, "Mobile hotspot", content)
+    }
+
+    fn startup_settings(&self, p: Palette) -> Element<'_, Message> {
+        let mut list = Column::new().spacing(space::XS);
+        if self.startup_apps.is_empty() {
+            list = list.push(ui::note(p, "No app starts by itself when you sign in."));
+        }
+        for app in &self.startup_apps {
+            list = list.push(
+                row![
+                    text(app.name.clone()).size(type_size::BODY).width(Fill),
+                    ui::secondary(p, "Remove", Some(Message::RemoveStartup(app.id.clone()))),
+                    toggler(app.on)
+                        .on_toggle({
+                            let id = app.id.clone();
+                            move |on| Message::SetStartup(id.clone(), on)
+                        })
+                        .size(20.0),
+                ]
+                .spacing(space::MD)
+                .padding([space::XS, 0.0])
+                .align_y(Alignment::Center),
+            );
+        }
+        let more: Vec<AppPick> = self
+            .installed_apps
+            .iter()
+            .filter(|app| !self.startup_apps.iter().any(|s| s.id == app.id))
+            .cloned()
+            .map(AppPick)
+            .collect();
+        list = list.push(
+            pick_list(more, None::<AppPick>, Message::AddStartup)
+                .placeholder("Add an app")
+                .width(280),
+        );
+        list = list.push(ui::note(
+            p,
+            "These apps open by themselves when you sign in. Fewer startup apps make the computer ready sooner.",
+        ));
+        block(p, "Startup apps", list.into())
+    }
+
+    fn storage_page(&self, p: Palette) -> Element<'_, Message> {
+        let Some(found) = &self.storage else {
+            return ui::note(p, "Measuring\u{2026} This can take a minute on a hard drive.");
+        };
+        let used = found.total.saturating_sub(found.free);
+        let fraction = if found.total > 0 {
+            used as f32 / found.total as f32
+        } else {
+            0.0
+        };
+        let bar = iced::widget::progress_bar(0.0..=1.0, fraction).girth(10);
+        let summary = column![
+            text(format!(
+                "{} used \u{00b7} {} free of {}",
+                ui::human_size(used),
+                ui::human_size(found.free),
+                ui::human_size(found.total)
+            ))
+            .size(type_size::BODY),
+            bar,
+        ]
+        .spacing(space::SM);
+        let line =
+            |name: &'static str, explanation: &'static str, size: u64, action: Element<'static, Message>| {
+                row![
+                    column![
+                        text(format!("{name} \u{00b7} {}", ui::human_size(size))).size(type_size::BODY),
+                        ui::note(p, explanation)
+                    ]
+                    .spacing(2.0)
+                    .width(Fill),
+                    action
+                ]
+                .spacing(space::MD)
+                .padding([space::XS, 0.0])
+                .align_y(Alignment::Center)
+            };
+        let idle = !self.busy;
+        let cleanup = column![
+            line(
+                "Recycle Bin",
+                "Files you deleted. Emptying it deletes them for good.",
+                found.trash,
+                ui::secondary(
+                    p,
+                    "Empty",
+                    (idle && found.trash > 0).then_some(Message::EmptyTrash)
+                ),
+            ),
+            line(
+                "Temporary files",
+                "Kept by apps to work faster; they make them again when needed.",
+                found.temporary,
+                ui::secondary(
+                    p,
+                    "Delete",
+                    (idle && found.temporary > 0).then_some(Message::CleanTemporary)
+                ),
+            ),
+            line(
+                "Update files",
+                "Copies of updates and apps that are already installed, and old system logs.",
+                found.packages,
+                ui::secondary(
+                    p,
+                    "Delete",
+                    (idle && found.packages > 0).then_some(Message::Ask(AdminChange::CleanSystem))
+                ),
+            ),
+            line(
+                "Downloads",
+                "Look through it in Files and delete what you no longer need.",
+                found.downloads,
+                ui::secondary(p, "Open", Some(Message::Run(&["xdg-open", "Downloads"]))),
+            ),
+        ]
+        .spacing(space::XS);
+        column![
+            block(p, "This computer's disk", summary.into()),
+            block(p, "Free up space", cleanup.into()),
+            row![
+                ui::secondary(p, "Refresh", idle.then_some(Message::Open(Page::Storage))),
+                ui::secondary(p, "Disks", Some(Message::Run(&["gnome-disks"]))),
+                ui::secondary(p, "What uses space", Some(Message::Run(&["baobab"]))),
+            ]
+            .spacing(space::SM),
+        ]
+        .spacing(space::MD)
+        .into()
+    }
+
+    fn accessibility_page(&self, p: Palette) -> Element<'_, Message> {
+        let mut sizes = row![].spacing(space::SM);
+        for (size, label) in TEXT_SIZES {
+            sizes = sizes.push(
+                button(text(label).size(type_size::BODY))
+                    .padding([space::SM, space::LG])
+                    .style(chosen_style(
+                        p,
+                        (self.prefs.appearance.text_size - size).abs() < 0.01,
+                    ))
+                    .on_press(Message::SetTextSize(size)),
+            );
+        }
+        column![
+            block(
+                p,
+                "Text size",
+                column![
+                    sizes,
+                    ui::note(
+                        p,
+                        "Makes text and buttons bigger in apps. Apps you open next use it; sign out and in again for all of them."
+                    ),
+                ]
+                .spacing(space::SM)
+                .into()
+            ),
+            card(
+                p,
+                "Transparency effects",
+                Some("See-through taskbar, menus and windows. Turn off for solid colours that are easier to read."),
+                toggler(self.glass).on_toggle(Message::SetGlass).size(20.0),
+            ),
+            card(
+                p,
+                "Dark mode",
+                Some("Light text on dark backgrounds, easier on the eyes at night."),
+                toggler(self.mode == Mode::Dark)
+                    .on_toggle(|on| Message::SetMode(if on { Mode::Dark } else { Mode::Light }))
+                    .size(20.0),
+            ),
+            card(
+                p,
+                "Mouse and touchpad",
+                Some("Pointer speed, left-handed buttons and tap to click."),
+                ui::secondary(p, "Open", Some(Message::Open(Page::Bluetooth))),
+            ),
+            card(
+                p,
+                "Magnifier",
+                Some("Zoom in on the page in Firefox and most apps: Ctrl and + (plus); Ctrl and - to zoom out."),
+                gap::horizontal(),
+            ),
+        ]
+        .spacing(space::MD)
+        .into()
     }
 
     fn update_page(&self, p: Palette) -> Element<'_, Message> {
@@ -1568,8 +2031,37 @@ impl Settings {
             line("Linux", about.linux.clone()),
         ]
         .spacing(2.0);
+        let rename = row![
+            text_input("New name, e.g. Living-Room-PC", &self.device_name)
+                .on_input(Message::DeviceName)
+                .on_submit(Message::Ask(AdminChange::DeviceName(self.device_name.clone())))
+                .padding(space::SM)
+                .width(280)
+                .style(ui::field(p)),
+            ui::secondary(
+                p,
+                "Rename",
+                (!self.device_name.trim().is_empty())
+                    .then(|| Message::Ask(AdminChange::DeviceName(self.device_name.trim().to_string())))
+            ),
+        ]
+        .spacing(space::SM)
+        .align_y(Alignment::Center);
         column![
             block(p, "This computer", facts.into()),
+            block(
+                p,
+                "Rename this computer",
+                column![
+                    ui::note(
+                        p,
+                        "The name other computers, phones and printers see on the network."
+                    ),
+                    rename
+                ]
+                .spacing(space::SM)
+                .into()
+            ),
             row![
                 ui::secondary(p, "Task Manager", Some(Message::Run(&["xfce4-taskmanager"]))),
                 ui::secondary(p, "Disks", Some(Message::Run(&["gnome-disks"]))),

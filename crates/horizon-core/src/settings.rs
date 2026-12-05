@@ -366,6 +366,20 @@ pub fn set_automatic_time(password: &str, on: bool) -> Result<(), String> {
     run_as_admin(password, &["timedatectl", "set-ntp", value], "").map(drop)
 }
 
+/// Renames this computer, as other computers and phones on the network see it.
+pub fn set_device_name(password: &str, name: &str) -> Result<(), String> {
+    let name = name.trim();
+    let fits = !name.is_empty()
+        && name.len() <= 63
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if !fits {
+        return Err("Use only letters A to Z, numbers and dashes (-), with no spaces.".into());
+    }
+    run_as_admin(password, &["hostnamectl", "set-hostname", name], "").map(drop)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

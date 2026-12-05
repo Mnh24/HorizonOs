@@ -511,7 +511,13 @@ fn letter_tile<'a>(key: &str, name: &str, size: f32) -> Element<'a, Message> {
 
 /// An app's icon, or a coloured square with its initial when it has none.
 fn app_tile<'a>(shell: &Shell, app: &App, size: f32) -> Element<'a, Message> {
-    match shell.app_icons.get(&app.id) {
+    // Settings pages found by search show the Settings icon.
+    let id = if app.id.starts_with("settings:") {
+        "horizon-settings"
+    } else {
+        app.id.as_str()
+    };
+    match shell.app_icons.get(id) {
         Some(AppIcon::Vector(handle)) => iced::widget::svg(handle.clone()).width(size).height(size).into(),
         Some(AppIcon::Raster(handle)) => iced::widget::image(handle.clone())
             .width(size)
@@ -527,7 +533,7 @@ fn start_menu(shell: &Shell) -> Element<'_, Message> {
 
     let search = row![
         icon(icons::SEARCH, 18.0, muted),
-        text_input("Search apps", &shell.query)
+        text_input("Search apps and settings", &shell.query)
             .id(SEARCH_ID)
             .size(type_size::BODY + 2.0)
             .padding(0)
@@ -572,7 +578,7 @@ fn start_menu(shell: &Shell) -> Element<'_, Message> {
         if results.is_empty() {
             let query = shell.query.trim();
             (
-                message(format!("No apps match \u{201c}{query}\u{201d}")),
+                message(format!("Nothing matches \u{201c}{query}\u{201d}")),
                 "Esc to close",
             )
         } else {

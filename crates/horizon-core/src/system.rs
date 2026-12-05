@@ -314,7 +314,7 @@ pub struct SoundOutput {
 
 pub fn sound_outputs() -> Vec<SoundOutput> {
     run(&["wpctl", "status"])
-        .map(|text| parse_sinks(&text))
+        .map(|text| parse_devices_list(&text, "Sinks:"))
         .unwrap_or_default()
 }
 
@@ -324,7 +324,7 @@ pub fn set_sound_output(id: u32) -> Result<(), String> {
 
 /// The "Sinks:" list of the "Audio" part of `wpctl status`, whose lines look
 /// like ` │  *   48. Built-in Audio Analog Stereo   [vol: 0.40]`.
-fn parse_sinks(text: &str) -> Vec<SoundOutput> {
+fn parse_devices_list(text: &str, list: &str) -> Vec<SoundOutput> {
     let mut outputs = Vec::new();
     let mut in_audio = false;
     let mut in_sinks = false;
@@ -336,7 +336,7 @@ fn parse_sinks(text: &str) -> Vec<SoundOutput> {
             continue;
         }
         if line.contains("├─") || line.contains("└─") {
-            in_sinks = in_audio && clean.trim() == "Sinks:";
+            in_sinks = in_audio && clean.trim() == list;
             continue;
         }
         if !in_sinks {
@@ -466,6 +466,92 @@ pub fn clear_notifications(ids: &[u32]) -> Result<(), String> {
         let _ = run(&["makoctl", "dismiss", "--no-history", "-n", &id.to_string()]);
     }
     Ok(())
+}
+
+/// Microphones and other places sound can be recorded from.
+pub fn sound_inputs() -> Vec<SoundOutput> {
+    run(&["wpctl", "status"])
+        .map(|text| parse_devices_list(&text, "Sources:"))
+        .unwrap_or_default()
+}
+
+/// The microphone's volume and whether it is muted.
+pub fn microphone() -> Option<Volume> {
+    run(&["wpctl", "get-volume", "@DEFAULT_AUDIO_SOURCE@"])
+        .ok()
+        .and_then(|text| parse_volume(&text))
+}
+
+pub fn set_microphone_volume(level: f32) -> Result<(), String> {
+    let level = format!("{:.2}", level.clamp(0.0, 1.0));
+    run(&["wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", &level]).map(drop)
+}
+
+pub fn set_microphone_muted(muted: bool) -> Result<(), String> {
+    run(&[
+        "wpctl",
+        "set-mute",
+        "@DEFAULT_AUDIO_SOURCE@",
+        if muted { "1" } else { "0" },
+    ])
+    .map(drop)
+}
+
+/// Airplane mode: whether every radio (Wi-Fi, Bluetooth, mobile) is off.
+/// `None` on a computer without radios.
+pub fn airplane_mode() -> Option<bool> {
+    let entries = fs::read_dir("/sys/class/rfkill").ok()?;
+    let mut any = false;
+    for entry in entries.flatten() {
+        any = true;
+        let soft = fs::read_to_string(entry.path().join("soft")).unwrap_or_default();
+        if soft.trim() != "1" {
+            return Some(false);
+        }
+    }
+    any.then_some(true)
+}
+
+pub fn set_airplane_mode(on: bool) -> Result<(), String> {
+    run(&["rfkill", if on { "block" } else { "unblock" }, "all"]).map(drop)
+}
+
+/// The name of the Wi-Fi hotspot this computer shares, if it is on.
+pub fn hotspot() -> Option<String> {
+    let text = run(&["nmcli", "-t", "-f", "NAME", "connection", "show", "--active"]).ok()?;
+    text.lines().any(|line| line == HOTSPOT).then(|| {
+        run(&[
+            "nmcli",
+            "-g",
+            "802-11-wireless.ssid",
+            "connection",
+            "show",
+            HOTSPOT,
+        ])
+        .map(|ssid| ssid.trim().to_string())
+        .unwrap_or_default()
+    })
+}
+
+const HOTSPOT: &str = "Hotspot";
+
+/// Shares this computer's internet over Wi-Fi ("Mobile hotspot"). The
+/// password needs at least 8 characters.
+pub fn start_hotspot(name: &str, password: &str) -> Result<(), String> {
+    if password.chars().count() < 8 {
+        return Err("The password needs at least 8 characters.".into());
+    }
+    run_for(
+        &[
+            "nmcli", "device", "wifi", "hotspot", "con-name", HOTSPOT, "ssid", name, "password", password,
+        ],
+        CONNECT_TIME_LIMIT,
+    )
+    .map(drop)
+}
+
+pub fn stop_hotspot() -> Result<(), String> {
+    run(&["nmcli", "connection", "down", HOTSPOT]).map(drop)
 }
 
 fn run(command: &[&str]) -> Result<String, String> {
@@ -675,7 +761,7 @@ mod tests {
     #[test]
     fn reads_sound_outputs() {
         let text = "PipeWire 'pipewire-0' [1.2.7]\n \u{2514}\u{2500} Clients:\n        33. WirePlumber\n\nAudio\n \u{251c}\u{2500} Devices:\n \u{2502}      45. Built-in Audio                      [alsa]\n \u{2502}\n \u{251c}\u{2500} Sinks:\n \u{2502}  *   48. Built-in Audio Analog Stereo        [vol: 0.40]\n \u{2502}      52. HDMI / DisplayPort 1 Output         [vol: 1.00 MUTED]\n \u{2502}\n \u{251c}\u{2500} Sources:\n \u{2502}  *   49. Built-in Audio Analog Stereo        [vol: 1.00]\n\nVideo\n \u{251c}\u{2500} Sinks:\n \u{2502}      70. Not audio\n";
-        let outputs = parse_sinks(text);
+        let outputs = parse_devices_list(text, "Sinks:");
         assert_eq!(
             outputs,
             vec![

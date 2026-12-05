@@ -58,6 +58,9 @@
     <keybind key="C-S-Escape">
       <action name="Execute" command="xfce4-taskmanager" />
     </keybind>
+    <keybind key="C-A-Delete">
+      <action name="Execute" command="xfce4-taskmanager" />
+    </keybind>
     <keybind key="W-Up">
       <action name="ToggleMaximize" />
     </keybind>
