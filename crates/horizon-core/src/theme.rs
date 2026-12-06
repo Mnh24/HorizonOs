@@ -156,6 +156,34 @@ impl Palette {
         }
     }
 
+    /// Clearer glass for the Premium visual mode, on computers whose
+    /// graphics blur well.
+    pub fn premium(self) -> Self {
+        let glass = self.glass;
+        Self {
+            glass: Glass {
+                opacity: glass.opacity - 0.1,
+                bar_opacity: glass.bar_opacity - 0.14,
+                frosted_opacity: glass.frosted_opacity - 0.14,
+                frosted_bar_opacity: glass.frosted_bar_opacity - 0.16,
+                edge_opacity: (glass.edge_opacity * 1.3).min(1.0),
+                ..glass
+            },
+            ..self
+        }
+    }
+
+    /// The palette with another accent colour (Settings > Personalisation).
+    pub fn with_accent(self, name: &str, dark: bool) -> Self {
+        match ACCENTS.iter().find(|a| a.0 == name) {
+            Some(&(_, _, light_rgb, dark_rgb)) => Self {
+                accent: if dark { dark_rgb } else { light_rgb },
+                ..self
+            },
+            None => self,
+        }
+    }
+
     /// The same palette with the glass made solid, for when the user turns
     /// glass effects off.
     pub fn solid(self) -> Self {
@@ -174,6 +202,24 @@ impl Palette {
         }
     }
 }
+
+/// Accent colours: (id, name, on light, on dark). Each is dark enough on
+/// light backgrounds, and light enough on dark ones, for readable text.
+pub const ACCENTS: [(&str, &str, Rgb, Rgb); 8] = [
+    ("blue", "Blue", Rgb(0x2F, 0x62, 0xEA), Rgb(0x7A, 0xA2, 0xFF)),
+    ("teal", "Teal", Rgb(0x00, 0x7C, 0x80), Rgb(0x4F, 0xD1, 0xCF)),
+    ("green", "Green", Rgb(0x10, 0x7C, 0x41), Rgb(0x6C, 0xD9, 0x8E)),
+    ("purple", "Purple", Rgb(0x6B, 0x3F, 0xD4), Rgb(0xB3, 0x9B, 0xFF)),
+    ("pink", "Pink", Rgb(0xC0, 0x2C, 0x7A), Rgb(0xFF, 0x8F, 0xC8)),
+    ("orange", "Orange", Rgb(0xC2, 0x4E, 0x00), Rgb(0xFF, 0xA8, 0x5C)),
+    ("red", "Red", Rgb(0xC4, 0x2B, 0x1C), Rgb(0xFF, 0x86, 0x7A)),
+    (
+        "graphite",
+        "Graphite",
+        Rgb(0x4A, 0x52, 0x63),
+        Rgb(0xB4, 0xBC, 0xCC),
+    ),
+];
 
 pub const LIGHT: Palette = Palette {
     background: Rgb(0xF4, 0xF5, 0xF8),

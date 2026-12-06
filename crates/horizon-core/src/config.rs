@@ -20,6 +20,37 @@ pub struct Config {
     pub mouse: Mouse,
     pub power: Power,
     pub clock: Clock,
+    pub security: Security,
+    pub backup: Backup,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Security {
+    /// Lock the computer when the screen turns off for not being used, as
+    /// Windows asks for the password after the screen went dark.
+    pub lock_when_screen_off: bool,
+}
+
+impl Default for Security {
+    fn default() -> Self {
+        Self {
+            lock_when_screen_off: true,
+        }
+    }
+}
+
+/// Copying personal folders to a USB drive (Settings > Backup).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Backup {
+    /// The drive's file system label or UUID; `None` before the first backup.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drive: Option<String>,
+    /// Folders in the home folder to copy, e.g. "Documents".
+    pub folders: Vec<String>,
+    /// Back up by itself once a day when the drive is plugged in.
+    pub automatic: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -38,6 +69,17 @@ pub struct Appearance {
     /// Text and app size: 1.0 is normal, 1.25 and 1.5 are larger.
     #[serde(default = "normal_size")]
     pub text_size: f32,
+    /// The accent colour's id (see `theme::ACCENTS`).
+    #[serde(default = "blue")]
+    pub accent: String,
+    /// Clearer glass and more depth (Settings > Performance). Lightweight
+    /// is `glass = false`.
+    #[serde(default)]
+    pub premium: bool,
+}
+
+fn blue() -> String {
+    "blue".into()
 }
 
 fn normal_size() -> f32 {
@@ -56,6 +98,8 @@ impl Default for Appearance {
             schedule: Schedule::default(),
             wallpaper: None,
             text_size: 1.0,
+            accent: blue(),
+            premium: false,
         }
     }
 }

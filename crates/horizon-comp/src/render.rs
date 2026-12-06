@@ -317,7 +317,14 @@ impl Frames {
         let panes: &[Glass] = if self.blur_enabled() { &glass } else { &[] };
         let top_down = SCENE_TOP_DOWN;
         let (scene_id, composite_id) = (scene.tex_id(), composite.tex_id());
-        match self.blur.as_mut() {
+        // Lightweight mode (glass off): the panels are solid, so blurring
+        // behind them would only cost time.
+        let blur = if state.prefs.config.appearance.glass {
+            self.blur.as_mut()
+        } else {
+            None
+        };
+        match blur {
             Some(blur) => renderer
                 .with_context(|gl| blur.run(gl, scene_id, composite_id, (size.w, size.h), panes, top_down))
                 .map_err(|e| e.to_string())?,

@@ -1,0 +1,10 @@
+[package]
+name = "horizon-sysinfo"
+description = "System Information: what is inside the computer, disk and battery health, and devices without a driver."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+horizon-core.workspace = true
+horizon-ui.workspace = true
+iced.workspace = true

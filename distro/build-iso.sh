@@ -20,7 +20,7 @@ releng=/usr/share/archiso/configs/releng
 [ -d "$releng" ] || { echo "archiso is not installed." >&2; exit 1; }
 
 echo "==> Building the HorizonOS programs"
-(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome -p horizon-comp -p horizon-updates -p horizon-settings -p horizon-store -p horizon-clipboard -p horizon-installer)
+(cd "$repo" && cargo build --release --locked -p horizon-shell -p horizon-session -p horizon-welcome -p horizon-comp -p horizon-updates -p horizon-settings -p horizon-store -p horizon-clipboard -p horizon-sysinfo -p horizon-installer)
 
 case "${HORIZON_ISO_COMPRESSION:-zstd}" in
     xz) squashfs_options="'-comp' 'xz' '-Xbcj' 'x86' '-b' '1M' '-Xdict-size' '1M'" ;;
@@ -58,6 +58,7 @@ enable cups.socket sockets.target
 enable cups.path multi-user.target
 enable avahi-daemon.service multi-user.target
 enable power-profiles-daemon.service graphical.target
+enable horizon-firewall.service multi-user.target
 # NetworkManager manages all connections; Arch's networkd files would fight it.
 rm -rf "$root/etc/systemd/network" "$root/etc/systemd/networkd.conf.d" "$root/etc/systemd/system/systemd-networkd-wait-online.service.d"
 mkdir -p "$root/etc/systemd/system/multi-user.target.wants"
@@ -76,6 +77,8 @@ install -Dm755 "$repo/target/release/horizon-store" "$root/usr/bin/horizon-store
 install -Dm644 "$repo/distro/apps/horizon-store.desktop" "$root/usr/share/applications/horizon-store.desktop"
 install -Dm755 "$repo/target/release/horizon-clipboard" "$root/usr/bin/horizon-clipboard"
 install -Dm644 "$repo/distro/apps/horizon-clipboard.desktop" "$root/usr/share/applications/horizon-clipboard.desktop"
+install -Dm755 "$repo/target/release/horizon-sysinfo" "$root/usr/bin/horizon-sysinfo"
+install -Dm644 "$repo/distro/apps/horizon-sysinfo.desktop" "$root/usr/share/applications/horizon-sysinfo.desktop"
 install -Dm755 "$repo/target/release/horizon-installer" "$root/usr/bin/horizon-installer"
 # The packages HorizonOS is made of, which Software will not remove.
 grep -v '^#' "$repo/distro/iso/packages.x86_64" | sed '/^$/d' | install -Dm644 /dev/stdin "$root/usr/share/horizon/system-packages"
@@ -113,6 +116,7 @@ file_permissions=(
   ["/usr/bin/horizon-settings"]="0:0:755"
   ["/usr/bin/horizon-store"]="0:0:755"
   ["/usr/bin/horizon-clipboard"]="0:0:755"
+  ["/usr/bin/horizon-sysinfo"]="0:0:755"
   ["/usr/bin/horizon-installer"]="0:0:755"
   ["/usr/local/bin/horizon-install-gaming"]="0:0:755"
   ["/usr/local/bin/horizon-install"]="0:0:755"

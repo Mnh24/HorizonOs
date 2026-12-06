@@ -105,6 +105,61 @@ const FEATURED: &[(Source, &str, &str, &str)] = &[
         "Keeps your passwords safe",
     ),
     (Source::Arch, "calibre", "Calibre", "E-books"),
+    // Small everyday tools, not installed at first so they take no room.
+    (
+        Source::Arch,
+        "gnome-clocks",
+        "Clocks",
+        "Alarms, timers, stopwatch and world clocks",
+    ),
+    (
+        Source::Arch,
+        "gnome-calendar",
+        "Calendar",
+        "Your appointments, with online calendars",
+    ),
+    (
+        Source::Arch,
+        "gnote",
+        "Notes",
+        "Quick notes that are saved by themselves",
+    ),
+    (
+        Source::Arch,
+        "gnome-sound-recorder",
+        "Voice Recorder",
+        "Record your voice or a meeting",
+    ),
+    (
+        Source::Arch,
+        "evince",
+        "Document Viewer",
+        "PDF files, with search and printing",
+    ),
+    (
+        Source::Arch,
+        "xournalpp",
+        "Xournal++",
+        "Write and draw on PDF files, handwritten notes",
+    ),
+    (
+        Source::Arch,
+        "gnome-font-viewer",
+        "Fonts",
+        "See and install fonts",
+    ),
+    (
+        Source::Flathub,
+        "com.belmoussaoui.Decoder",
+        "QR Codes",
+        "Make and read QR codes",
+    ),
+    (
+        Source::Arch,
+        "gnome-characters",
+        "Characters",
+        "Find and copy special characters",
+    ),
     (
         Source::Gaming,
         "steam",

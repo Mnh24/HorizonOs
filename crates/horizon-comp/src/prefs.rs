@@ -224,6 +224,14 @@ impl Horizon {
         }
         if !self.prefs.screens_off && screen_off.is_some_and(|after| idle >= after) {
             self.prefs.screens_off = true;
+            // Settings > Privacy & security: ask for the password when the
+            // computer is used again, as Windows does.
+            if self.prefs.config.security.lock_when_screen_off
+                && !self.lock.locked
+                && !self.lock.has_program()
+            {
+                crate::spawn("horizon-lock");
+            }
             return Idle::TurnScreensOff;
         }
         Idle::Nothing

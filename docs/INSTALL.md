@@ -211,8 +211,12 @@ starts by itself.
 | `Alt+Tab` | Switch windows: keep Alt held and press Tab to choose, let go to switch |
 | `Win+Tab` | Task View: every open window; click one, or its cross to close it |
 | `Alt+F4` | Close the window |
-| `Win+Left`, `Win+Right` | Snap the window to half the screen |
-| `Win+Up` | Maximise the window |
+| `Win+Left`, `Win+Right` | Snap the window to half the screen (or drag it to an edge or corner) |
+| `Win+Up`, `Win+Down` | Maximise; on a snapped half, make it a quarter |
+| `Win+Ctrl+D` | New virtual desktop |
+| `Win+Ctrl+Left`, `Win+Ctrl+Right` | Switch virtual desktop |
+| `Win+Ctrl+F4` | Close this virtual desktop (its windows move to the next) |
+| `Win+Ctrl+Shift+Left/Right` | Move the window to the next virtual desktop |
 | `Win+E` | File manager |
 | `Win+T` | Terminal |
 | `Win+L` | Lock the computer (type your password to come back) |
@@ -225,7 +229,7 @@ starts by itself.
 | `Win+D` | Show the desktop; press again to bring the windows back |
 | `Win+I` | Settings |
 | `Win+A` | Quick settings (Wi-Fi, sound, brightness) |
-| `Win+S` | Search apps and settings (or just start typing in the Start menu) |
+| `Win+S` | Search apps, settings and files, do sums, or search the web (or just start typing in the Start menu) |
 | `Alt+Shift` or `Win+Space` | Switch keyboard language (for example English and Arabic) |
 | Volume, mute, brightness and play keys | Work as on Windows, and show the new level |
 
@@ -241,6 +245,12 @@ starts by itself.
 | Rename this PC | **Settings → About → Rename this computer** |
 | Text size | **Settings → Accessibility → Text size** (100% to 175%) |
 | Searching for a setting | Type it in the Start menu, for example "wifi", "printer" or "storage" |
+| Task Manager, performance | **Settings → Performance**: desktop look, memory, programs using the most memory |
+| Windows Security, firewall | **Settings → Privacy & security** |
+| File History, Backup | **Settings → Backup** (to a USB drive) |
+| Network troubleshooter | **Settings → Network & internet → Network troubleshooter** |
+| Accent colour | **Settings → Personalisation → Accent colour** |
+| System Information, Device Manager | The **System Information** app (also in **Settings → About**) |
 
 HorizonOS also warns when the battery is low (10%, and again at 5%), and
 says once a day when a new version is ready to install.
@@ -292,8 +302,9 @@ swipes do not.
 - No graphical login screen yet.
 - Bluetooth devices are paired in a separate window (*Bluetooth devices* in
   quick settings), not in the panel itself.
-- Sleep, lock and sign-out are not in the Start menu yet (Shut down and
-  Restart are).
-- The installer uses the whole disk; it cannot install next to Windows.
+- No system snapshots or "Reset this PC": **Settings → Backup** copies your
+  files to a USB drive; HorizonOS itself is put back by installing it again.
+- No screen recorder; several monitors are not tested.
+- Windows programs (`.exe`) open with Wine, but many do not work.
 - Secure Boot is not supported.
 - English only.

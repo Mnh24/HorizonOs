@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=System Information
+GenericName=Device Manager
+Comment=What is inside this computer, disk and battery health, and devices without a driver
+Exec=horizon-sysinfo
+Icon=computer
+Categories=System;Monitor;
+Keywords=hardware;device;manager;driver;specs;battery;disk;health;bios;

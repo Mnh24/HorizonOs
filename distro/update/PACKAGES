@@ -24,3 +24,8 @@ ttf-caladea
 hunspell
 hunspell-en_us
 playerctl
+ntfsprogs
+exfatprogs
+nftables
+gvfs-smb
+usbutils

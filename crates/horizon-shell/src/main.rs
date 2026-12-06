@@ -26,6 +26,7 @@ use horizon_core::apps::{self, App};
 use horizon_core::catalog::Catalog;
 use horizon_core::config::Config;
 use horizon_core::desktop::{self, DesktopItem};
+use horizon_core::search;
 use horizon_core::system::{self, BluetoothDevice, Notification, Security, SoundOutput, Status, WifiNetwork};
 use horizon_core::theme::{self, Mode, Palette, Scheme};
 use iced::keyboard::{self, key::Named, Key};
@@ -49,6 +50,7 @@ Options:
   --toggle <start|quick>     Ask the shell that is already running to open or close
                              a panel, then exit (used for the Windows key)
   --open <start|quick>       Start with a panel already open
+  --search <TEXT>            Start with the Start menu open, searching for TEXT
   -h, --help                 Show this help
 ";
 
@@ -130,6 +132,7 @@ struct Options {
     toggle: Option<Panel>,
     mode: Option<Mode>,
     open: Panel,
+    search: String,
 }
 
 impl Options {
@@ -159,6 +162,10 @@ impl Options {
                         "quick" => Panel::Quick,
                         other => return Err(format!("unknown panel '{other}'")),
                     }
+                }
+                "--search" => {
+                    options.search = value("--search")?;
+                    options.open = Panel::Start;
                 }
                 other => return Err(format!("unknown option '{other}'")),
             }
@@ -443,6 +450,8 @@ struct Shell {
     windows: Vec<windows::Window>,
     /// Window ids, the most recently active first (the Alt+Tab order).
     recent: Vec<u32>,
+    /// Calculator, file and web results for the Start search.
+    search_extras: Vec<App>,
     /// The chosen card in Task View and Alt+Tab.
     switch_selected: usize,
     /// The text shown by `Panel::Notice`.
@@ -522,6 +531,7 @@ impl Shell {
             problem: None,
             windows: Vec::new(),
             recent: Vec::new(),
+            search_extras: Vec::new(),
             switch_selected: 0,
             notice,
             session: options.session,
@@ -552,9 +562,14 @@ impl Shell {
         };
         shell.refresh_desktop();
         shell.refresh_wallpaper();
+        let opened = shell.open(first_panel);
+        if first_panel == Panel::Start && !options.search.is_empty() {
+            shell.query = options.search.clone();
+            shell.update_search_extras();
+        }
         let task = Task::batch([
             wallpaper,
-            shell.open(first_panel),
+            opened,
             refresh_catalog(cached, cache_path),
             background(system::status).map(Message::StatusRead),
         ]);
@@ -585,8 +600,15 @@ impl Shell {
     }
 
     fn palette(&self) -> Palette {
-        let palette = self.scheme.palette();
-        if !self.config.appearance.glass {
+        let appearance = &self.config.appearance;
+        let mut palette = self.scheme.palette().with_accent(
+            &appearance.accent,
+            self.scheme == horizon_core::theme::Scheme::Dark,
+        );
+        if appearance.premium {
+            palette = palette.premium();
+        }
+        if !appearance.glass {
             palette.solid()
         } else if frosted() {
             palette.frosted()
@@ -596,12 +618,31 @@ impl Shell {
     }
 
     fn results(&self) -> Vec<&App> {
-        let mut found = apps::search(&self.apps, &self.query);
-        // Settings pages after the apps, as Windows search shows them.
+        // The calculator's answer first, then apps, settings pages, files,
+        // and searching the web last, as Windows search orders them.
+        let (calculation, rest) = match self.search_extras.first() {
+            Some(first) if first.id == "search:calc" => (Some(first), &self.search_extras[1..]),
+            _ => (None, &self.search_extras[..]),
+        };
+        let mut found: Vec<&App> = calculation.into_iter().collect();
+        found.extend(apps::search(&self.apps, &self.query));
         if !self.query.trim().is_empty() {
             found.extend(apps::search(&self.shortcuts, &self.query).into_iter().take(4));
         }
+        found.extend(rest);
         found
+    }
+
+    /// The calculator, file and web results for the current query.
+    fn update_search_extras(&mut self) {
+        let query = self.query.trim();
+        self.search_extras.clear();
+        if query.is_empty() {
+            return;
+        }
+        self.search_extras.extend(search::calculation(query));
+        self.search_extras.extend(search::files(query));
+        self.search_extras.extend(search::web(query));
     }
 
     /// The apps pinned to the taskbar and the Start menu: the configured
@@ -744,6 +785,7 @@ impl Shell {
         self.panel = panel;
         self.power_menu = false;
         self.query.clear();
+        self.search_extras.clear();
         self.selected = 0;
         self.picked = None;
         self.password.clear();
@@ -858,7 +900,13 @@ impl Shell {
     }
 
     fn launch(&mut self, id: &str) -> Task<Message> {
-        let Some(app) = self.apps.iter().chain(&self.shortcuts).find(|app| app.id == id) else {
+        let Some(app) = self
+            .apps
+            .iter()
+            .chain(&self.shortcuts)
+            .chain(&self.search_extras)
+            .find(|app| app.id == id)
+        else {
             return Task::none();
         };
         match app.launch() {
@@ -1265,6 +1313,7 @@ impl Shell {
             Message::Query(query) => {
                 self.query = query;
                 self.selected = 0;
+                self.update_search_extras();
             }
             Message::MoveSelection(step) => {
                 let count = self.results().len();
@@ -1676,7 +1725,8 @@ mod tests {
                 session: false,
                 toggle: None,
                 mode: Some(Mode::Dark),
-                open: Panel::Quick
+                open: Panel::Quick,
+                search: String::new(),
             }))
         );
         assert!(parse(&["--session"]).unwrap().unwrap().session);

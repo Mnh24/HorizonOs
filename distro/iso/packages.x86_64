@@ -22,6 +22,7 @@ efibootmgr
 
 # Used by the installer and the gaming setup
 pciutils
+usbutils
 arch-install-scripts
 dosfstools
 e2fsprogs
@@ -121,6 +122,9 @@ parted
 os-prober
 ntfs-3g
 ntfsprogs
+exfatprogs
+nftables
+gvfs-smb
 # Printing: network and USB printers work without drivers
 cups
 cups-filters

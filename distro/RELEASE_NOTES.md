@@ -19,7 +19,7 @@ can put HorizonOS next to Windows; back up your files before installing.
 ## How to install
 
 The full guide, with pictures, is
-[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.3.1/docs/INSTALL.md).
+[docs/INSTALL.md](https://github.com/mnh24/horizonos/blob/v0.4.0/docs/INSTALL.md).
 
 **Virtual machine (VirtualBox)**
 
@@ -73,6 +73,62 @@ now**. A downloaded update file in *Downloads* is listed in the same window.
 New features in 0.2.x need a few Arch packages (swaylock, mako, flatpak,
 GParted, GNOME Disks). The update installs them when the computer is online;
 if it was offline, run HorizonOS Update again later.
+
+## New in 0.4.0
+
+Windows-style tools for getting work done, keeping the computer quick, and
+keeping files safe. Everything below works; nothing is a mock-up.
+
+**Desktop**
+- **Drag a window to an edge to snap it**: the left or right half, or a
+  quarter in a corner, with a see-through preview of where it will go. Drag it
+  away to get its old size back. `Win+Up`/`Win+Down` on a snapped half makes
+  it a quarter.
+- **Virtual desktops**: the **Task View** button on the taskbar (or `Win+Tab`)
+  shows your desktops; **New desktop** adds one. `Win+Ctrl+D` new,
+  `Win+Ctrl+Left/Right` switch, `Win+Ctrl+F4` close (its windows move to the
+  next one), `Win+Ctrl+Shift+Left/Right` moves the window.
+- **Show desktop** strip at the far right of the taskbar.
+- **Accent colour**: eight colours in Settings → Personalisation.
+
+**Settings**
+- **Performance**: three desktop looks (*Ultra lightweight*: no glass or
+  effects; *Balanced*; *Premium visual*: more see-through glass), the power
+  mode, memory and compressed memory in use, the programs using the most
+  memory with **End** buttons (your own programs only), the disk type
+  (HDD, SSD, NVMe) with advice, the start-up time and the slowest services.
+- **Privacy & security**: a **firewall** (nftables, on by default: nothing
+  from outside gets in except what printers and the hotspot need), **lock when
+  the screen turns off** (on by default), disk encryption status, app
+  permissions, and the **update history**.
+- **Backup**: copy Desktop, Documents, Pictures, Videos (you choose) to a USB
+  drive, by hand or **once a day by itself** while it is plugged in; **Restore
+  everything** puts back missing or older files. Files deleted on the
+  computer stay in the backup.
+- **Network troubleshooter**: checks the connection step by step (network,
+  router, internet, web addresses) and says what to do. **Saved networks**
+  can be forgotten.
+
+**Apps and search**
+- **System Information** (new app): the computer's model, processor,
+  memory, firmware, **disk health** (SMART) and **battery wear**, plus a
+  **Device Manager** listing every device and its driver, the ones without a
+  driver first. **Copy all** gives a report to paste when asking for help.
+- **Start search** now does sums (`12*(3+4)` → `= 84`, Enter copies it),
+  finds files by name (recently opened ones first, then Desktop, Documents,
+  Downloads, Pictures, Music), and ends with **Search the web**.
+- **exFAT** USB drives and **Windows shared folders** (SMB) work in Files.
+- More apps one click away in Software: Clocks, Calendar, Notes, Sound
+  Recorder, Document Viewer, Xournal++ (PDF notes and signing), Fonts,
+  Characters and a QR-code scanner.
+
+**Not in this version** (planned, or not possible yet, said plainly):
+- No system snapshots or "Reset this PC": the backup copies your files, not
+  HorizonOS. HorizonOS is put back by installing it again.
+- No screen recorder, and no window thumbnails in Task View yet.
+- Several monitors are not tested.
+- Windows programs: `.exe` files open with Wine, but many do not work.
+- The firewall cannot yet be set per app.
 
 ## New in 0.3.1
 
@@ -219,5 +275,4 @@ Made for people who have only used Windows:
   them: see "Classic desktop" in the install guide.
 - The lock screen is a simple one (swaylock); our own with a clock and
   picture is planned. Screen resolution cannot be changed in Settings yet.
-- No graphical login screen; English only; Secure Boot not supported; the
-  installer uses the whole disk.
+- No graphical login screen; English only; Secure Boot not supported.

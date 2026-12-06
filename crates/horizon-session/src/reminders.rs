@@ -1,8 +1,10 @@
 //! Reminders shown as notifications while the session runs, as Windows
-//! does: a low battery, and a new HorizonOS version.
+//! does: a low battery, and a new HorizonOS version. Also runs the daily
+//! backup when it is turned on and its drive is plugged in.
 
 use std::fs;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -11,6 +13,10 @@ const BATTERY_EVERY: Duration = Duration::from_secs(60);
 /// The first update check, once the desktop has settled and the network is up.
 const FIRST_UPDATE_CHECK: Duration = Duration::from_secs(10 * 60);
 const UPDATE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+/// How often to look for the backup drive.
+const BACKUP_CHECK_EVERY: Duration = Duration::from_secs(5 * 60);
+
+static BACKING_UP: AtomicBool = AtomicBool::new(false);
 
 /// Starts the reminders on their own thread.
 pub fn start() {
@@ -18,6 +24,7 @@ pub fn start() {
         let mut warned_at: Option<u8> = None;
         let mut next_update_check = Instant::now() + FIRST_UPDATE_CHECK;
         let mut announced = String::new();
+        let mut next_backup_check = Instant::now() + FIRST_UPDATE_CHECK / 2;
         loop {
             if let Some((percent, discharging)) = battery() {
                 warned_at = battery_reminder(percent, discharging, warned_at);
@@ -31,8 +38,53 @@ pub fn start() {
                     }
                 }
             }
+            if Instant::now() >= next_backup_check {
+                next_backup_check = Instant::now() + BACKUP_CHECK_EVERY;
+                automatic_backup();
+            }
             thread::sleep(BATTERY_EVERY);
         }
+    });
+}
+
+/// Backs up once a day when the user turned it on and the drive is in.
+fn automatic_backup() {
+    let Some(config) = horizon_core::config::Config::default_path()
+        .and_then(|path| horizon_core::config::Config::load(&path).ok())
+    else {
+        return;
+    };
+    let backup = config.backup;
+    let Some(id) = backup.drive.filter(|_| backup.automatic) else {
+        return;
+    };
+    let Some(drive) = horizon_core::backup::find_drive(&id) else {
+        return;
+    };
+    if !horizon_core::backup::due(&drive) || BACKING_UP.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let folders = if backup.folders.is_empty() {
+        horizon_core::backup::DEFAULT_FOLDERS
+            .iter()
+            .map(|f| f.to_string())
+            .collect()
+    } else {
+        backup.folders
+    };
+    thread::spawn(move || {
+        let result = horizon_core::backup::back_up(&drive, &folders, &|_| {});
+        let body = match &result {
+            Ok(()) => format!("Your files were copied to {}.", drive.name),
+            Err(problem) => problem.clone(),
+        };
+        let title = if result.is_ok() {
+            "Backup done"
+        } else {
+            "Backup did not finish"
+        };
+        notify(&["-a", "Backup", "-i", "drive-removable-media", title, &body]);
+        BACKING_UP.store(false, Ordering::SeqCst);
     });
 }
 

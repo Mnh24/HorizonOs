@@ -8,12 +8,18 @@ use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
 pub mod apps;
+pub mod backup;
 pub mod catalog;
 pub mod clipboard;
 pub mod config;
 pub mod desktop;
 pub mod disks;
+pub mod hardware;
+pub mod netcheck;
+pub mod performance;
 pub mod printers;
+pub mod search;
+pub mod security;
 pub mod settings;
 pub mod startup;
 pub mod storage;
@@ -40,4 +46,22 @@ pub(crate) fn xdg_dir(variable: &str, fallback: &str) -> Option<PathBuf> {
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(fallback)))
+}
+
+/// A size in bytes for people: "14 MB", "1.8 GB".
+pub fn human_size(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["bytes", "KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1000.0 && unit < UNITS.len() - 1 {
+        value /= 1000.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{bytes} bytes")
+    } else if value < 10.0 {
+        format!("{value:.1} {}", UNITS[unit])
+    } else {
+        format!("{value:.0} {}", UNITS[unit])
+    }
 }

@@ -101,6 +101,12 @@ apply_unpacked() {
             systemctl enable --now "$unit" 2>/dev/null || true
         fi
     done
+    # The firewall is turned on once, by the update that brings it; after
+    # that it stays as the user set it in Settings.
+    if [ -f /usr/lib/systemd/system/horizon-firewall.service ] && [ ! -e /var/lib/horizon/firewall-offered ]; then
+        systemctl enable --now horizon-firewall.service 2>/dev/null || true
+        mkdir -p /var/lib/horizon && touch /var/lib/horizon/firewall-offered
+    fi
     echo "$version" >"$version_file"
     echo "HorizonOS $version is installed."
 }
@@ -267,6 +273,12 @@ main() {
             systemctl enable --now "$unit" 2>/dev/null || true
         fi
     done
+    # The firewall is turned on once, by the update that brings it; after
+    # that it stays as the user set it in Settings.
+    if [ -f /usr/lib/systemd/system/horizon-firewall.service ] && [ ! -e /var/lib/horizon/firewall-offered ]; then
+        systemctl enable --now horizon-firewall.service 2>/dev/null || true
+        mkdir -p /var/lib/horizon && touch /var/lib/horizon/firewall-offered
+    fi
     fi
 
     update_system

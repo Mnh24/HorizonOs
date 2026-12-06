@@ -18,11 +18,22 @@ pub const MEDIUM: Font = Font {
     ..Font::with_name("Inter")
 };
 
+/// The accent colour from the settings, kept for [`palette`].
+static ACCENT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+fn remember_accent(config: &Config) {
+    if let Ok(mut accent) = ACCENT.lock() {
+        accent.clone_from(&config.appearance.accent);
+    }
+}
+
 /// The user's settings, or the defaults when there are none yet.
 pub fn load_config() -> Config {
-    Config::default_path()
+    let config = Config::default_path()
         .and_then(|path| Config::load(&path).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    remember_accent(&config);
+    config
 }
 
 /// Changes one setting. The file is read again first so that settings other
@@ -31,6 +42,7 @@ pub fn save_config(change: impl FnOnce(&mut Config)) -> Result<(), String> {
     let path = Config::default_path().ok_or("no home folder to save settings in")?;
     let mut config = Config::load(&path).unwrap_or_default();
     change(&mut config);
+    remember_accent(&config);
     config
         .save(&path)
         .map_err(|problem| format!("Not saved: {problem}"))
@@ -45,12 +57,14 @@ pub fn scheme(config: &Config) -> Scheme {
 /// The colours to draw with: glass when the user has it on, frosted when the
 /// compositor blurs behind it.
 pub fn palette(scheme: Scheme, glass: bool) -> Palette {
+    let accent = ACCENT.lock().map(|a| a.clone()).unwrap_or_default();
+    let base = scheme.palette().with_accent(&accent, scheme == Scheme::Dark);
     if !glass {
-        scheme.palette().solid()
+        base.solid()
     } else if frosted() {
-        scheme.palette().frosted()
+        base.frosted()
     } else {
-        scheme.palette()
+        base
     }
 }
 
@@ -290,7 +304,8 @@ pub fn secondary<'a, M: Clone + 'a>(p: Palette, label: &'a str, message: Option<
 
 /// The iced theme for `scheme`, with the HorizonOS colours.
 pub fn iced_theme(scheme: Scheme) -> Theme {
-    let p = scheme.palette();
+    let accent = ACCENT.lock().map(|a| a.clone()).unwrap_or_default();
+    let p = scheme.palette().with_accent(&accent, scheme == Scheme::Dark);
     let base = match scheme {
         Scheme::Light => Theme::Light,
         Scheme::Dark => Theme::Dark,
@@ -342,23 +357,7 @@ pub fn spawn(command: &[&str]) -> Result<(), String> {
         .map_err(|problem| format!("Could not start {program}: {problem}"))
 }
 
-/// A size in bytes for people: "14 MB", "1.8 GB".
-pub fn human_size(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["bytes", "KB", "MB", "GB", "TB"];
-    let mut value = bytes as f64;
-    let mut unit = 0;
-    while value >= 1000.0 && unit < UNITS.len() - 1 {
-        value /= 1000.0;
-        unit += 1;
-    }
-    if unit == 0 {
-        format!("{bytes} bytes")
-    } else if value < 10.0 {
-        format!("{value:.1} {}", UNITS[unit])
-    } else {
-        format!("{value:.0} {}", UNITS[unit])
-    }
-}
+pub use horizon_core::human_size;
 
 #[cfg(test)]
 mod tests {

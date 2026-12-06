@@ -6,6 +6,8 @@
 //! room: default apps, the password, the time zone, updates and facts about
 //! the computer.
 
+mod pages;
+
 use std::path::PathBuf;
 
 use horizon_core::apps::{self, App};
@@ -38,6 +40,7 @@ fn main() -> iced::Result {
 enum Page {
     System,
     Storage,
+    Performance,
     Network,
     Bluetooth,
     Printers,
@@ -46,14 +49,17 @@ enum Page {
     Accounts,
     Time,
     Accessibility,
+    Security,
+    Backup,
     Update,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 12] = [
+    const ALL: [Page; 15] = [
         Page::System,
         Page::Storage,
+        Page::Performance,
         Page::Network,
         Page::Bluetooth,
         Page::Printers,
@@ -62,6 +68,8 @@ impl Page {
         Page::Accounts,
         Page::Time,
         Page::Accessibility,
+        Page::Security,
+        Page::Backup,
         Page::Update,
         Page::About,
     ];
@@ -70,6 +78,7 @@ impl Page {
         match self {
             Page::System => "System",
             Page::Storage => "Storage",
+            Page::Performance => "Performance",
             Page::Network => "Network & internet",
             Page::Bluetooth => "Bluetooth & devices",
             Page::Printers => "Printers",
@@ -78,6 +87,8 @@ impl Page {
             Page::Accounts => "Accounts",
             Page::Time => "Time & language",
             Page::Accessibility => "Accessibility",
+            Page::Security => "Privacy & security",
+            Page::Backup => "Backup",
             Page::Update => "HorizonOS Update",
             Page::About => "About",
         }
@@ -88,6 +99,9 @@ impl Page {
         Some(match word {
             "system" | "display" | "sound" | "power" | "battery" | "microphone" => Page::System,
             "storage" | "disk" | "cleanup" => Page::Storage,
+            "performance" | "speed" | "memory" => Page::Performance,
+            "security" | "privacy" | "firewall" | "lock" => Page::Security,
+            "backup" | "restore" => Page::Backup,
             "network" | "wifi" | "airplane" | "hotspot" => Page::Network,
             "bluetooth" | "mouse" | "touchpad" => Page::Bluetooth,
             "printers" | "printer" | "print" => Page::Printers,
@@ -110,6 +124,7 @@ enum AdminChange {
     AutomaticTime(bool),
     DeviceName(String),
     CleanSystem,
+    Firewall(bool),
 }
 
 impl AdminChange {
@@ -120,6 +135,8 @@ impl AdminChange {
             AdminChange::AutomaticTime(false) => "Stop setting the time automatically".into(),
             AdminChange::DeviceName(name) => format!("Rename this computer to {name}"),
             AdminChange::CleanSystem => "Delete kept update files and old system logs".into(),
+            AdminChange::Firewall(true) => "Turn the firewall on".into(),
+            AdminChange::Firewall(false) => "Turn the firewall off".into(),
         }
     }
 
@@ -129,6 +146,7 @@ impl AdminChange {
             AdminChange::AutomaticTime(on) => settings::set_automatic_time(password, on),
             AdminChange::DeviceName(name) => settings::set_device_name(password, &name),
             AdminChange::CleanSystem => storage::clean_system(password),
+            AdminChange::Firewall(on) => horizon_core::security::set_firewall(password, on),
         }
     }
 }
@@ -253,6 +271,8 @@ enum Message {
     RemoveStartup(String),
     // Accessibility
     SetTextSize(f32),
+    // Performance, Privacy & security, Backup, troubleshooter, accent
+    Extra(pages::Extra),
     // About
     DeviceName(String),
     // Accounts
@@ -324,6 +344,8 @@ struct Settings {
     installed_apps: Vec<App>,
     device_name: String,
 
+    extra: pages::State,
+
     networks: Vec<WifiNetwork>,
     picked_network: Option<String>,
     wifi_password: String,
@@ -389,6 +411,7 @@ impl Settings {
             startup_apps: Vec::new(),
             installed_apps: Vec::new(),
             device_name: String::new(),
+            extra: Default::default(),
             networks: Vec::new(),
             picked_network: None,
             wifi_password: String::new(),
@@ -440,6 +463,11 @@ impl Settings {
                 ui::background(printers::power_mode).map(Message::PowerModeRead),
             ]),
             Page::Storage => ui::background(storage::read).map(Message::StorageRead),
+            Page::Performance => Task::batch([
+                self.open_extra(page),
+                ui::background(printers::power_mode).map(Message::PowerModeRead),
+            ]),
+            Page::Security | Page::Backup => self.open_extra(page),
             Page::Accessibility => Task::none(),
             Page::Printers => {
                 self.printer_note = None;
@@ -450,6 +478,7 @@ impl Settings {
                 ui::background(system::wifi_networks).map(Message::NetworksRead),
                 ui::background(system::airplane_mode).map(Message::AirplaneRead),
                 ui::background(system::hotspot).map(Message::HotspotRead),
+                self.open_extra(page),
             ]),
             Page::Bluetooth => Task::batch([
                 status,
@@ -608,6 +637,7 @@ impl Settings {
                 }
             }
             Message::DeviceName(name) => self.device_name = name,
+            Message::Extra(message) => return self.update_extra(message),
 
             Message::SetWifi(on) => return self.apply(move || system::set_wifi(on)),
             Message::NetworksRead(networks) => self.networks = networks,
@@ -870,6 +900,9 @@ impl Settings {
         let page = match self.page {
             Page::System => self.system_page(p),
             Page::Storage => self.storage_page(p),
+            Page::Performance => self.performance_page(p),
+            Page::Security => self.security_page(p),
+            Page::Backup => self.backup_page(p),
             Page::Accessibility => self.accessibility_page(p),
             Page::Network => self.network_page(p),
             Page::Bluetooth => self.bluetooth_page(p),
@@ -1085,7 +1118,7 @@ impl Settings {
                 Some("This computer has no Wi-Fi. A network cable works without settings."),
                 gap::horizontal(),
             ));
-            return page.push(advanced_network(p)).into();
+            return page.push(self.network_extra(p)).push(advanced_network(p)).into();
         };
         page = page.push(card(
             p,
@@ -1130,7 +1163,7 @@ impl Settings {
             page = page.push(block(p, "Networks", list.into()));
             page = page.push(self.hotspot_settings(p));
         }
-        page.push(advanced_network(p)).into()
+        page.push(self.network_extra(p)).push(advanced_network(p)).into()
     }
 
     /// Connect (with the password field and any problem right under it), or
@@ -1431,6 +1464,7 @@ impl Settings {
         }
         column![
             block(p, "Colours", modes.into()),
+            block(p, "Accent colour", self.accent_choices(p)),
             block(p, "Wallpaper", self.wallpaper_choices(p)),
             card(
                 p,
@@ -2063,6 +2097,12 @@ impl Settings {
                 .into()
             ),
             row![
+                ui::secondary(p, "System Information", Some(Message::Run(&["horizon-sysinfo"]))),
+                ui::secondary(
+                    p,
+                    "Device Manager",
+                    Some(Message::Run(&["horizon-sysinfo", "devices"]))
+                ),
                 ui::secondary(p, "Task Manager", Some(Message::Run(&["xfce4-taskmanager"]))),
                 ui::secondary(p, "Disks", Some(Message::Run(&["gnome-disks"]))),
                 ui::secondary(p, "Partitions (GParted)", Some(Message::Run(&["gparted"]))),
