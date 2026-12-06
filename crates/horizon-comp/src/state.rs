@@ -107,7 +107,13 @@ pub struct Horizon {
     next_window_offset: i32,
     /// The window that had the keyboard before a layer surface (the Start
     /// menu) took it, so it gets it back when the menu closes.
-    focus_before_layer: Option<WlSurface>,
+    focus_before_layer: Option<crate::focus::KeyboardFocus>,
+    /// XWayland's window manager, once XWayland is ready.
+    pub xwm: Option<smithay::xwayland::X11Wm>,
+    pub xwayland_shell_state: smithay::wayland::xwayland_shell::XWaylandShellState,
+    /// The X display number (`DISPLAY=:N`) for X11 apps.
+    pub x11_display: Option<u32>,
+    pub loop_handle: Option<smithay::reexports::calloop::LoopHandle<'static, Horizon>>,
     /// Screenshots asked for over the control socket: where to save each,
     /// and the connection to answer once it is saved.
     /// (A screenshot from the Print key has no one to answer.)
@@ -153,6 +159,7 @@ impl Horizon {
         let pointer_gestures_state = PointerGesturesState::new::<Self>(&dh);
         let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, |_| true);
         let toplevel_list = crate::windows::ToplevelList::new(&dh);
+        let xwayland_shell_state = smithay::wayland::xwayland_shell::XWaylandShellState::new::<Self>(&dh);
         let idle_inhibit_state = smithay::wayland::idle_inhibit::IdleInhibitManagerState::new::<Self>(&dh);
 
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -222,6 +229,10 @@ impl Horizon {
             scene_changed: true,
             next_window_offset: 0,
             focus_before_layer: None,
+            xwm: None,
+            xwayland_shell_state,
+            x11_display: None,
+            loop_handle: None,
             screenshots: Vec::new(),
             recorder: None,
             thumbnail_requests: Vec::new(),
@@ -284,9 +295,19 @@ impl Horizon {
     pub fn redraw(&mut self) {
         self.needs_redraw = true;
         self.scene_changed = true;
+        self.sync_x11_positions();
+    }
+
+    /// The surface that has the keyboard, if any.
+    pub fn focused_surface(&self) -> Option<WlSurface> {
+        self.keyboard().current_focus().and_then(|f| f.surface())
     }
 
     pub fn focus_window(&mut self, window: Option<&Window>) {
+        // Menus and tooltips of X11 apps never take the keyboard.
+        if window.is_some_and(crate::windows::is_popup) {
+            return;
+        }
         if self.lock.locked {
             // New windows wait behind the lock screen.
             if let Some(window) = window {
@@ -299,14 +320,20 @@ impl Horizon {
         if let Some(window) = window {
             self.space.raise_element(window, true);
         }
+        if let (Some(x11), Some(xwm)) = (window.and_then(|w| w.x11_surface()), self.xwm.as_mut()) {
+            let _ = xwm.raise_window(x11);
+        }
         for other in self.space.elements() {
+            if crate::windows::is_popup(other) {
+                continue;
+            }
             let active = window.is_some_and(|w| w == other);
             other.set_activated(active);
             if let Some(toplevel) = other.toplevel() {
                 toplevel.send_pending_configure();
             }
         }
-        let surface = window.and_then(|w| w.toplevel()).map(|t| t.wl_surface().clone());
+        let surface = window.and_then(crate::windows::focus_target);
         if self.focus_before_layer.is_some() && surface.is_some() {
             // A panel (Start menu, Alt+Tab) has the keyboard: the window gets
             // it when the panel closes, instead of the one used before.
@@ -322,11 +349,14 @@ impl Horizon {
     pub fn window_for(&self, surface: &WlSurface) -> Option<Window> {
         self.space
             .elements()
-            .find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == surface))
+            .find(|w| {
+                use smithay::wayland::seat::WaylandFocus;
+                w.wl_surface().is_some_and(|s| *s == *surface)
+            })
             .cloned()
     }
 
-    fn new_window_position(&mut self, window: &Window) -> Point<i32, Logical> {
+    pub(crate) fn new_window_position(&mut self, window: &Window) -> Point<i32, Logical> {
         let Some(area) = self.usable_area() else {
             return (0, 0).into();
         };
@@ -367,7 +397,7 @@ impl Horizon {
                         && matches!(layer.layer(), Layer::Top | Layer::Overlay)
                         && layer.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive
                 })
-                .map(|layer| layer.wl_surface().clone());
+                .map(|layer| crate::focus::KeyboardFocus::from(layer.wl_surface().clone()));
             found
         };
         let keyboard = self.keyboard();
@@ -379,11 +409,16 @@ impl Horizon {
                 }
                 keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
             }
-            None if current.as_ref().is_none_or(|focus| !focus.is_alive())
+            None if current
+                .as_ref()
+                .is_none_or(|focus| !smithay::utils::IsAlive::alive(focus))
                 || self.focus_before_layer.is_some() =>
             {
-                let back = self.focus_before_layer.take().filter(|s| s.is_alive());
-                let window = back.and_then(|s| self.window_for(&s));
+                let back = self
+                    .focus_before_layer
+                    .take()
+                    .filter(smithay::utils::IsAlive::alive);
+                let window = back.and_then(|s| s.surface()).and_then(|s| self.window_for(&s));
                 let window = window.or_else(|| self.space.elements().last().cloned());
                 self.focus_window(window.as_ref());
             }
@@ -393,7 +428,7 @@ impl Horizon {
 }
 
 /// Marks a window that has been given its first position.
-struct Placed;
+pub(crate) struct Placed;
 
 #[derive(Default)]
 pub struct ClientState {
@@ -411,6 +446,9 @@ impl CompositorHandler for Horizon {
     }
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
+        if let Some(xwayland) = client.get_data::<smithay::xwayland::XWaylandClientData>() {
+            return &xwayland.compositor_state;
+        }
         &client
             .get_data::<ClientState>()
             .expect("every client gets ClientState")
@@ -695,7 +733,7 @@ impl WlrLayerShellHandler for Horizon {
 }
 
 impl SeatHandler for Horizon {
-    type KeyboardFocus = WlSurface;
+    type KeyboardFocus = crate::focus::KeyboardFocus;
     type PointerFocus = WlSurface;
     type TouchFocus = WlSurface;
 
@@ -708,14 +746,41 @@ impl SeatHandler for Horizon {
         self.redraw();
     }
 
-    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
-        let client = focused.and_then(|s| self.display_handle.get_client(s.id()).ok());
+    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&crate::focus::KeyboardFocus>) {
+        let client = focused
+            .and_then(|f| f.surface())
+            .and_then(|s| self.display_handle.get_client(s.id()).ok());
         set_data_device_focus(&self.display_handle, seat, client);
     }
 }
 
 impl SelectionHandler for Horizon {
     type SelectionUserData = ();
+
+    // Copy in a Wayland app, paste in an X11 one.
+    fn new_selection(
+        &mut self,
+        target: smithay::wayland::selection::SelectionTarget,
+        source: Option<smithay::wayland::selection::SelectionSource>,
+        _: Seat<Self>,
+    ) {
+        if let Some(xwm) = self.xwm.as_mut() {
+            let _ = xwm.new_selection(target, source.map(|s| s.mime_types()));
+        }
+    }
+
+    fn send_selection(
+        &mut self,
+        target: smithay::wayland::selection::SelectionTarget,
+        mime_type: String,
+        fd: std::os::unix::io::OwnedFd,
+        _: Seat<Self>,
+        _: &(),
+    ) {
+        if let (Some(xwm), Some(handle)) = (self.xwm.as_mut(), self.loop_handle.clone()) {
+            let _ = xwm.send_selection(target, mime_type, fd, handle);
+        }
+    }
 }
 
 impl DataControlHandler for Horizon {

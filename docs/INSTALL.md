@@ -136,10 +136,15 @@ The installer is also a command, for automated installs:
   sound icons at the bottom right, open **Wi-Fi networks**, pick your network
   and type its password.
 - **Updates**: see [Updating](#updating) below.
-- **Windows programs**: Wine is included. In *Thunar* (the file manager),
-  right-click a `.exe` file and open it with *Wine Windows Program Loader*,
-  or run `wine program.exe` in *Foot*. The first start takes a minute while
-  Wine sets itself up. Many Windows programs work; not all do.
+- **Windows programs**: Wine is included. Double-click a `.exe` or `.msi`
+  file in *Files* to open or install it. The first time takes about a
+  minute while HorizonOS prepares the Windows folder (`~/.wine`). Installed
+  programs appear in Start like any app. For programs that need special
+  settings, install **Bottles** from *Software*: it keeps each program in
+  its own space and has ready-made settings for games and common apps.
+  `winetricks` (in *Foot*) adds parts some programs ask for, such as
+  `winetricks corefonts vcrun2019`. Many Windows programs work; not all do:
+  check one at [appdb.winehq.org](https://appdb.winehq.org).
 
 ![Windows Notepad running through Wine](images/wine-notepad.png)
 

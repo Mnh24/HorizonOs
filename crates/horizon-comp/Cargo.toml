@@ -13,4 +13,4 @@ smithay-drm-extras = { version = "0.1", default-features = false }
 [dependencies.smithay]
 version = "0.7"
 default-features = false
-features = ["backend_winit", "backend_egl", "renderer_gl", "wayland_frontend", "desktop", "backend_drm", "backend_gbm", "backend_libinput", "backend_session_libseat", "backend_udev"]
+features = ["backend_winit", "backend_egl", "renderer_gl", "wayland_frontend", "desktop", "backend_drm", "backend_gbm", "backend_libinput", "backend_session_libseat", "backend_udev", "xwayland"]

@@ -61,6 +61,14 @@ impl Desktops {
             .find(|p| p.window.toplevel().is_some_and(|t| t.wl_surface() == surface))
             .map(|p| p.window.clone())
     }
+
+    /// An X11 window put aside on another desktop.
+    pub fn find_parked_x11(&self, surface: &smithay::xwayland::X11Surface) -> Option<Window> {
+        self.parked
+            .iter()
+            .find(|p| p.window.x11_surface() == Some(surface))
+            .map(|p| p.window.clone())
+    }
 }
 
 impl Horizon {

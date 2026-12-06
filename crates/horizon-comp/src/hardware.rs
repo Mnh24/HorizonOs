@@ -380,6 +380,8 @@ pub fn run(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> {
     let display: Display<Horizon> = Display::new().map_err(|e| e.to_string())?;
     let mut state = Horizon::new(&mut event_loop, display, |state| state);
     crate::control::listen(&event_loop)?;
+    state.loop_handle = Some(event_loop.handle());
+    crate::xwayland::start(&event_loop, &mut state);
 
     let (mut session, session_events) = LibSeatSession::new()
         .map_err(|e| format!("could not get the screen and input devices (is this a local login?): {e}"))?;

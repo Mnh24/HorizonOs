@@ -147,15 +147,51 @@ pub enum Side {
     Right,
 }
 
+/// An X11 menu, tooltip or drop-down list: drawn, but not a window of its
+/// own in the taskbar, and never given the keyboard.
+pub fn is_popup(window: &Window) -> bool {
+    window.x11_surface().is_some_and(|x| x.is_override_redirect())
+}
+
+/// Marks `window` as already placed, so its first picture does not move it.
+pub fn mark_placed(window: &Window) {
+    window.user_data().insert_if_missing(|| crate::state::Placed);
+}
+
+/// What gets the keyboard when `window` is chosen.
+pub fn focus_target(window: &Window) -> Option<crate::focus::KeyboardFocus> {
+    if let Some(toplevel) = window.toplevel() {
+        return Some(toplevel.wl_surface().clone().into());
+    }
+    window
+        .x11_surface()
+        .map(|x| crate::focus::KeyboardFocus::X11(x.clone()))
+}
+
+/// Asks `window` to close, as its own close button would.
+pub fn close(window: &Window) {
+    if let Some(toplevel) = window.toplevel() {
+        toplevel.send_close();
+    } else if let Some(x11) = window.x11_surface() {
+        let _ = x11.close();
+    }
+}
+
 impl Horizon {
     /// Every app window, shown or minimised.
     pub fn all_windows(&self) -> Vec<Window> {
-        let mut windows: Vec<Window> = self.space.elements().cloned().collect();
+        let mut windows: Vec<Window> = self.space.elements().filter(|w| !is_popup(w)).cloned().collect();
         windows.extend(self.minimized.iter().cloned());
         windows
     }
 
     fn set_geometry(&mut self, window: &Window, area: Rectangle<i32, Logical>, maximized: bool) {
+        if let Some(x11) = window.x11_surface() {
+            let _ = x11.set_maximized(maximized);
+            let _ = x11.configure(area);
+            self.space.map_element(window.clone(), area.loc, true);
+            return;
+        }
         let Some(toplevel) = window.toplevel() else {
             return;
         };
@@ -192,12 +228,17 @@ impl Horizon {
                 state.states.unset(xdg_toplevel::State::Maximized);
             });
             toplevel.send_pending_configure();
+        } else if let Some(x11) = window.x11_surface() {
+            let _ = x11.set_maximized(false);
         }
         self.focus_window(Some(window));
         self.announce_windows();
     }
 
     pub fn is_maximized(window: &Window) -> bool {
+        if let Some(x11) = window.x11_surface() {
+            return x11.is_maximized();
+        }
         window
             .toplevel()
             .is_some_and(|t| t.current_state().states.contains(xdg_toplevel::State::Maximized))
@@ -280,6 +321,10 @@ impl Horizon {
                 state.states.unset(xdg_toplevel::State::Maximized);
             });
             toplevel.send_pending_configure();
+        } else if let Some(x11) = window.x11_surface() {
+            let _ = x11.set_maximized(false);
+            let location = self.space.element_location(window).unwrap_or_default();
+            let _ = x11.configure(Rectangle::new(location, previous.size));
         }
         self.announce_windows();
         Some(previous.size.w)
@@ -318,30 +363,32 @@ impl Horizon {
 
     /// Tells every taskbar about windows that are new or have changed.
     pub fn announce_windows(&mut self) {
-        let focus = self.keyboard().current_focus();
+        let focused = self.focused_window();
         let display = self.display_handle.clone();
         for window in self.all_windows() {
-            let Some(toplevel) = window.toplevel() else {
+            let (title, app_id) = if let Some(x11) = window.x11_surface() {
+                (x11.title(), x11.class())
+            } else if let Some(toplevel) = window.toplevel() {
+                with_states(toplevel.wl_surface(), |states| {
+                    states
+                        .data_map
+                        .get::<XdgToplevelSurfaceData>()
+                        .map(|data| {
+                            let data = data.lock().unwrap();
+                            (
+                                data.title.clone().unwrap_or_default(),
+                                data.app_id.clone().unwrap_or_default(),
+                            )
+                        })
+                        .unwrap_or_default()
+                })
+            } else {
                 continue;
             };
-            let surface = toplevel.wl_surface().clone();
-            let (title, app_id) = with_states(&surface, |states| {
-                states
-                    .data_map
-                    .get::<XdgToplevelSurfaceData>()
-                    .map(|data| {
-                        let data = data.lock().unwrap();
-                        (
-                            data.title.clone().unwrap_or_default(),
-                            data.app_id.clone().unwrap_or_default(),
-                        )
-                    })
-                    .unwrap_or_default()
-            });
             let now = Announced {
                 title,
                 app_id,
-                activated: focus.as_ref() == Some(&surface),
+                activated: focused.as_ref() == Some(&window),
                 minimized: self.minimized.contains(&window),
                 maximized: Self::is_maximized(&window),
             };
@@ -496,11 +543,7 @@ impl Dispatch<Handle, Window> for Horizon {
             handle::Request::UnsetMinimized => state.activate(window),
             handle::Request::SetMaximized => state.maximize(window, true),
             handle::Request::UnsetMaximized => state.maximize(window, false),
-            handle::Request::Close => {
-                if let Some(toplevel) = window.toplevel() {
-                    toplevel.send_close();
-                }
-            }
+            handle::Request::Close => close(window),
             handle::Request::Destroy => {
                 extra(window).handles.borrow_mut().retain(|h| h != handle);
             }

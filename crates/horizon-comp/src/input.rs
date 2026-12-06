@@ -308,7 +308,7 @@ impl Horizon {
 
     /// The window that has the keyboard.
     pub fn focused_window(&self) -> Option<smithay::desktop::Window> {
-        let focus = self.keyboard().current_focus()?;
+        let focus = self.focused_surface()?;
         self.window_for(&focus)
     }
 
@@ -352,11 +352,8 @@ impl Horizon {
             }
             Shortcut::Start => crate::spawn("horizon-shell --toggle start"),
             Shortcut::Close => {
-                let focus = self.keyboard().current_focus();
-                if let Some(window) = focus.and_then(|surface| self.window_for(&surface)) {
-                    if let Some(toplevel) = window.toplevel() {
-                        toplevel.send_close();
-                    }
+                if let Some(window) = self.focused_window() {
+                    crate::windows::close(&window);
                 }
             }
             // The shell shows the windows to choose from; without it, the

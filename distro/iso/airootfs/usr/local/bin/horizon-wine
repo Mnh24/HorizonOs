@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Opens a Windows program (.exe, .msi, .lnk) with Wine.
+#
+# The first time, it prepares the Windows folder (~/.wine) and tells Wine to
+# draw Windows-style title bars, so the windows can be moved and closed like
+# any other. Programs installed this way appear in Start.
+
+set -uo pipefail
+
+prefix=${WINEPREFIX:-$HOME/.wine}
+export WINEPREFIX=$prefix
+marker=$prefix/.horizon-ready
+
+notify() { notify-send -a "Windows programs" -i wine "$@" 2>/dev/null || true; }
+
+if ! command -v wine >/dev/null; then
+    notify "Windows programs are not installed" \
+        "Install Wine from Software, or Bottles for a separate space per program."
+    exit 1
+fi
+
+if [ ! -e "$marker" ]; then
+    notify "Preparing Windows support" "The first Windows program takes about a minute to open."
+    WINEDEBUG=-all wineboot -i >/dev/null 2>&1
+    # Wine draws the title bars itself: Windows-style, with working buttons.
+    WINEDEBUG=-all wine reg add 'HKCU\Software\Wine\X11 Driver' /v Decorated /t REG_SZ /d N /f >/dev/null 2>&1
+    wineserver -w 2>/dev/null
+    touch "$marker"
+fi
+
+if [ $# -eq 0 ]; then
+    exec wine explorer
+fi
+
+case "${1,,}" in
+    *.msi) exec wine msiexec /i "$1" ;;
+    *) exec wine start /unix "$@" ;;
+esac

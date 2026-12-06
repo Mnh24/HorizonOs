@@ -130,6 +130,20 @@ keeping files safe. Everything below works; nothing is a mock-up.
   Recorder, Document Viewer, Xournal++ (PDF notes and signing), Fonts,
   Characters and a QR-code scanner.
 
+**Windows programs and older Linux apps**
+- The desktop now runs **X11 apps** too (through XWayland, started only
+  when HorizonOS starts): Wine, Steam and older Linux programs open as
+  normal windows, with taskbar buttons, Alt+Tab, snapping and Task View
+  pictures. Before, they could not open on the desktop at all.
+- **Windows programs** open with a double-click on the `.exe` or `.msi`
+  file. The first time, HorizonOS prepares the Windows folder (about a
+  minute) and gives Windows programs proper title bars you can drag.
+- **Installed Windows programs appear in Start**, and Start search finds
+  them.
+- **Bottles** is one click away in Software: it runs each Windows program
+  in its own space, with ready-made settings for games and common apps.
+  **winetricks** is included, for the extra parts some programs ask for.
+
 **Not in this version** (planned, or not possible yet, said plainly):
 - No system snapshots: the disk is ext4, and a copy of the system would
   need several GB that small disks do not have. "Reset desktop settings"
@@ -137,7 +151,10 @@ keeping files safe. Everything below works; nothing is a mock-up.
   by installing it again.
 - The screen recorder records the picture only, not sound.
 - Several monitors are supported by the compositor but not tested.
-- Windows programs: `.exe` files open with Wine, but many do not work.
+- Windows programs run through Wine, which is not Windows: many work, but
+  not all. Programs with anti-cheat or copy protection that checks Windows,
+  recent Adobe and Microsoft Office versions, and drivers for devices do
+  not. Check a program at https://appdb.winehq.org first.
 
 ## New in 0.3.1
 

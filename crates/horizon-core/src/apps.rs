@@ -209,11 +209,8 @@ pub fn find_icon(icon: &str, data_dirs: &[PathBuf]) -> Option<PathBuf> {
 pub fn discover(dirs: &[PathBuf]) -> Vec<App> {
     let mut by_id: BTreeMap<String, Option<App>> = BTreeMap::new();
     for dir in dirs {
-        let Ok(entries) = fs::read_dir(dir) else {
-            continue;
-        };
-        for path in entries.flatten().map(|e| e.path()) {
-            let Some(id) = desktop_id(&path) else {
+        for path in desktop_files(dir) {
+            let Some(id) = desktop_id(dir, &path) else {
                 continue;
             };
             if by_id.contains_key(&id) {
@@ -232,11 +229,34 @@ pub fn discover(dirs: &[PathBuf]) -> Vec<App> {
     apps
 }
 
-fn desktop_id(path: &Path) -> Option<String> {
-    if path.extension()? != "desktop" {
-        return None;
+/// The `.desktop` files in `dir` and its subfolders (Windows programs
+/// installed with Wine put theirs in `wine/Programs/...`).
+fn desktop_files(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut pending = vec![(dir.to_path_buf(), 0)];
+    while let Some((folder, depth)) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&folder) else {
+            continue;
+        };
+        let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+        paths.sort();
+        for path in paths {
+            if path.is_dir() {
+                if depth < 6 {
+                    pending.push((path, depth + 1));
+                }
+            } else if path.extension().is_some_and(|e| e == "desktop") {
+                found.push(path);
+            }
+        }
     }
-    Some(path.file_stem()?.to_str()?.to_string())
+    found
+}
+
+/// The desktop id: the path inside `dir`, with `/` as `-`.
+fn desktop_id(dir: &Path, path: &Path) -> Option<String> {
+    let relative = path.strip_prefix(dir).ok()?.with_extension("");
+    Some(relative.to_str()?.replace('/', "-"))
 }
 
 /// Settings pages the Start menu finds by name, as Windows search does:
@@ -461,10 +481,15 @@ Exec=/usr/lib/firefox/firefox --new-window
         // Hidden by the user: must mask the system entry.
         fs::write(user.join("b.desktop"), entry("B") + "Hidden=true\n").unwrap();
         fs::write(system.join("notes.txt"), "not a desktop file").unwrap();
+        // Windows programs: Wine puts their entries in subfolders.
+        let wine = user.join("wine/Programs/Paint");
+        fs::create_dir_all(&wine).unwrap();
+        fs::write(wine.join("Paint.desktop"), entry("Paint")).unwrap();
 
         let apps = discover(&[user, system, root.join("does-not-exist")]);
         let names: Vec<&str> = apps.iter().map(|a| a.name.as_str()).collect();
-        assert_eq!(names, ["User A"]);
+        assert_eq!(names, ["Paint", "User A"]);
+        assert_eq!(apps[0].id, "wine-Programs-Paint-Paint");
         fs::remove_dir_all(root).unwrap();
     }
 

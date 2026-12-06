@@ -115,6 +115,7 @@ fuse2
 wine
 wine-mono
 wine-gecko
+winetricks
 cliphist
 wl-clipboard
 unicode-emoji

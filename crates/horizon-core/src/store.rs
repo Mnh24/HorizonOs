@@ -166,6 +166,12 @@ const FEATURED: &[(Source, &str, &str, &str)] = &[
         "Steam",
         "Games, including many Windows games",
     ),
+    (
+        Source::Flathub,
+        "com.usebottles.bottles",
+        "Bottles",
+        "Run Windows programs, each in its own space",
+    ),
 ];
 
 /// Packages HorizonOS is made of. They cannot be removed here, except the

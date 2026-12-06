@@ -80,6 +80,7 @@ install -Dm644 "$repo/distro/apps/horizon-clipboard.desktop" "$root/usr/share/ap
 install -Dm755 "$repo/target/release/horizon-sysinfo" "$root/usr/bin/horizon-sysinfo"
 install -Dm644 "$repo/distro/apps/horizon-sysinfo.desktop" "$root/usr/share/applications/horizon-sysinfo.desktop"
 install -Dm644 "$repo/distro/apps/horizon-recorder.desktop" "$root/usr/share/applications/horizon-recorder.desktop"
+install -Dm644 "$repo/distro/apps/horizon-wine.desktop" "$root/usr/share/applications/horizon-wine.desktop"
 install -Dm755 "$repo/target/release/horizon-installer" "$root/usr/bin/horizon-installer"
 # The packages HorizonOS is made of, which Software will not remove.
 grep -v '^#' "$repo/distro/iso/packages.x86_64" | sed '/^$/d' | install -Dm644 /dev/stdin "$root/usr/share/horizon/system-packages"
@@ -126,6 +127,7 @@ file_permissions=(
   ["/usr/local/bin/horizon-lock"]="0:0:755"
   ["/usr/local/bin/horizon-notifications"]="0:0:755"
   ["/usr/local/bin/horizon-keys"]="0:0:755"
+  ["/usr/local/bin/horizon-wine"]="0:0:755"
 )
 PERMISSIONS
 

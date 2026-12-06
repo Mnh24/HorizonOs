@@ -8,6 +8,7 @@ mod blur;
 mod control;
 mod cursor;
 mod desktops;
+mod focus;
 mod gestures;
 mod grabs;
 mod hardware;
@@ -19,6 +20,7 @@ mod render;
 mod state;
 mod thumbnails;
 mod windows;
+mod xwayland;
 
 use std::process::{Command, Stdio};
 
@@ -154,6 +156,10 @@ fn main() {
             ),
             ("XDG_SESSION_TYPE".to_string(), "wayland".to_string()),
         ];
+        // X11 apps (Wine, Steam) find XWayland here.
+        if let Some(number) = state.x11_display {
+            env.push(("DISPLAY".to_string(), format!(":{number}")));
+        }
         // Tells the shell its glass is frosted, so it can be more see-through.
         if blur {
             env.push(("HORIZON_FROSTED".to_string(), "1".to_string()));
@@ -186,6 +192,7 @@ fn main() {
     if let Some(marker) = frosted_marker() {
         let _ = std::fs::remove_file(marker);
     }
+    xwayland::stopped();
     if let Err(problem) = result {
         fail(&problem);
     }

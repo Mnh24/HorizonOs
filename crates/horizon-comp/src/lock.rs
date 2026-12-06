@@ -48,7 +48,7 @@ impl Horizon {
             .output()
             .and_then(|output| self.lock.surface_on(&output).cloned());
         self.keyboard()
-            .set_focus(self, surface, SERIAL_COUNTER.next_serial());
+            .set_focus(self, surface.map(Into::into), SERIAL_COUNTER.next_serial());
         self.redraw();
     }
 }

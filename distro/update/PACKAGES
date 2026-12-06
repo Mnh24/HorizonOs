@@ -30,3 +30,9 @@ nftables
 gvfs-smb
 usbutils
 ffmpeg
+
+# Windows programs: helper for fonts and parts some programs need
+winetricks
+
+# X11 apps (Wine, Steam, older programs) on the desktop
+xorg-xwayland

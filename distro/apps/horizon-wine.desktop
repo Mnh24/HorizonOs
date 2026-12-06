@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Windows Program Loader
+Comment=Open Windows programs (.exe and .msi files) with Wine
+Exec=horizon-wine %f
+Icon=wine
+Terminal=false
+NoDisplay=true
+Categories=System;Emulator;
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;application/x-ms-shortcut;

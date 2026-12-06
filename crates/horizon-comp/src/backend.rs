@@ -150,6 +150,8 @@ pub fn headless(size: (i32, i32), after_start: impl FnOnce(&Horizon, bool)) -> R
     let display: Display<Horizon> = Display::new().map_err(|e| e.to_string())?;
     let mut state = Horizon::new(&mut event_loop, display, |state| state);
     crate::control::listen(&event_loop)?;
+    state.loop_handle = Some(event_loop.handle());
+    crate::xwayland::start(&event_loop, &mut state);
 
     let mut devices: Vec<EGLDevice> = EGLDevice::enumerate().map_err(|e| e.to_string())?.collect();
     devices.sort_by_key(|device| !device.is_software());
@@ -210,6 +212,8 @@ pub fn windowed(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> 
     let display: Display<Horizon> = Display::new().map_err(|e| e.to_string())?;
     let mut state = Horizon::new(&mut event_loop, display, |state| state);
     crate::control::listen(&event_loop)?;
+    state.loop_handle = Some(event_loop.handle());
+    crate::xwayland::start(&event_loop, &mut state);
 
     let (mut backend, events) = winit::init::<GlesRenderer>().map_err(|e| e.to_string())?;
     let mut frames = Frames::new(backend.renderer());

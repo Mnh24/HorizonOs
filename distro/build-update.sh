@@ -30,6 +30,7 @@ install -Dm644 "$repo/distro/apps/horizon-store.desktop" "$files/usr/share/appli
 install -Dm644 "$repo/distro/apps/horizon-clipboard.desktop" "$files/usr/share/applications/horizon-clipboard.desktop"
 install -Dm644 "$repo/distro/apps/horizon-sysinfo.desktop" "$files/usr/share/applications/horizon-sysinfo.desktop"
 install -Dm644 "$repo/distro/apps/horizon-recorder.desktop" "$files/usr/share/applications/horizon-recorder.desktop"
+install -Dm644 "$repo/distro/apps/horizon-wine.desktop" "$files/usr/share/applications/horizon-wine.desktop"
 grep -v '^#' "$repo/distro/iso/packages.x86_64" | sed '/^$/d' | install -Dm644 /dev/stdin "$files/usr/share/horizon/system-packages"
 install -Dm644 "$repo/distro/update/horizon-update.desktop" "$files/usr/share/applications/horizon-update.desktop"
 
@@ -49,6 +50,7 @@ for path in \
     etc/systemd/user/mako.service.d/horizon.conf \
     usr/local/bin/horizon-notifications \
     usr/local/bin/horizon-keys \
+    usr/local/bin/horizon-wine \
     usr/local/share/dbus-1/services/fr.emersion.mako.service \
     usr/share/applications/horizon-welcome.desktop; do
     mode=644

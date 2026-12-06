@@ -117,11 +117,17 @@ fn run() -> Result<ExitCode, String> {
         return Err(format!("no compositor could start ({})", problems.join("; ")));
     };
     env::set_var("WAYLAND_DISPLAY", &socket);
+    // horizon-comp runs XWayland for X11 apps (Wine, Steam) and says its
+    // display number in a file. Other compositors set DISPLAY themselves.
+    if let Some(display) = x11_display(&runtime_dir) {
+        env::set_var("DISPLAY", display);
+    }
     // Programs started by D-Bus and systemd (notifications, file pickers)
     // need to know which display to use.
     let _ = Command::new("dbus-update-activation-environment")
         .args([
             "--systemd",
+            "DISPLAY",
             "WAYLAND_DISPLAY",
             "XDG_CURRENT_DESKTOP",
             "XDG_SESSION_TYPE",
@@ -230,6 +236,22 @@ fn compositors_from_env() -> Result<Vec<Vec<String>>, String> {
         return Err("HORIZON_COMPOSITOR is set but empty".into());
     }
     Ok(commands)
+}
+
+/// `$XDG_RUNTIME_DIR/horizon-x11-display`, written by horizon-comp when
+/// it starts XWayland; waits a moment for it.
+fn x11_display(runtime_dir: &std::path::Path) -> Option<String> {
+    let file = runtime_dir.join("horizon-x11-display");
+    for _ in 0..20 {
+        if let Ok(text) = std::fs::read_to_string(&file) {
+            let display = text.trim().to_string();
+            if display.starts_with(':') {
+                return Some(display);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    None
 }
 
 fn split_alternatives(line: &str) -> Vec<Vec<String>> {
