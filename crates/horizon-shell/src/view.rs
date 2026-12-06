@@ -216,12 +216,21 @@ fn task_view(shell: &Shell) -> Element<'_, Message> {
         rows = rows.push(cards);
     }
     let content: Element<'_, Message> = if list.is_empty() {
-        text("No windows are open")
+        text("No windows are open on this desktop")
             .size(type_size::TITLE)
             .color(iced::Color::WHITE)
             .into()
     } else {
         rows.into()
+    };
+    // Task View (not Alt+Tab) also shows the virtual desktops.
+    let content: Element<'_, Message> = if shell.panel == Panel::TaskView {
+        column![content, desktops_row(shell)]
+            .spacing(space::XL)
+            .align_x(Alignment::Center)
+            .into()
+    } else {
+        content
     };
     let layer = container(opaque(content))
         .center(Fill)
@@ -234,6 +243,66 @@ fn task_view(shell: &Shell) -> Element<'_, Message> {
             ..container::Style::default()
         });
     opaque(mouse_area(layer).on_press(Message::ClosePanel))
+}
+
+/// The virtual desktops, as on Windows: click one to go there, or the plus
+/// for a new one. The current one has a cross to close it.
+fn desktops_row(shell: &Shell) -> Element<'_, Message> {
+    let p = shell.palette();
+    let (current, names) = &shell.desktops;
+    let mut row = Row::new().spacing(space::SM).align_y(Alignment::Center);
+    for (index, name) in names.iter().enumerate() {
+        let chosen = index == *current;
+        let mut label = Row::new()
+            .spacing(space::SM)
+            .align_y(Alignment::Center)
+            .push(text(name.clone()).size(type_size::BODY));
+        if chosen && names.len() > 1 {
+            label = label.push(
+                button(icon(icons::CLOSE, 12.0, color(p.text)))
+                    .padding(2)
+                    .style(style::ghost(p, false, radius::CONTROL))
+                    .on_press(Message::Comp("close-desktop".into())),
+            );
+        }
+        row = row.push(
+            button(label)
+                .padding([space::SM, space::LG])
+                .style(move |_, status| {
+                    let mut look = style::ghost(p, chosen, radius::CONTROL)(&iced::Theme::Light, status);
+                    if look.background.is_none() {
+                        look.background = style::panel(p).background;
+                    }
+                    if chosen {
+                        look.border = border::rounded(radius::CONTROL).width(2.0).color(color(p.accent));
+                    }
+                    look
+                })
+                .on_press(Message::Comp(format!("desktop {index}"))),
+        );
+    }
+    if names.len() < 8 {
+        row = row.push(
+            button(
+                row![
+                    icon(icons::PLUS, 16.0, color(p.text)),
+                    text("New desktop").size(type_size::BODY)
+                ]
+                .spacing(space::SM)
+                .align_y(Alignment::Center),
+            )
+            .padding([space::SM, space::LG])
+            .style(move |_, status| {
+                let mut look = style::ghost(p, false, radius::CONTROL)(&iced::Theme::Light, status);
+                if look.background.is_none() {
+                    look.background = style::panel(p).background;
+                }
+                look
+            })
+            .on_press(Message::Comp("new-desktop".into())),
+        );
+    }
+    opaque(row)
 }
 
 fn window_card<'a>(
@@ -337,10 +406,16 @@ fn taskbar(shell: &Shell) -> Element<'_, Message> {
     .style(style::search_box(p))
     .on_press(Message::Toggle(Panel::Start));
 
+    let task_view = button(container(icon(icons::TASK_VIEW, 20.0, color(p.text))).center(40.0))
+        .padding(0)
+        .style(style::ghost(p, shell.panel == Panel::TaskView, radius::CONTROL))
+        .on_press(Message::Toggle(Panel::TaskView));
+
     let mut left = Row::new().spacing(space::XS).align_y(Alignment::Center);
     left = left
         .push(hint(start.into(), "Start"))
         .push(search)
+        .push(hint(task_view.into(), "Task View (Win+Tab)"))
         .push(gap::horizontal().width(space::XS));
     for entry in shell.taskbar_entries() {
         let active = entry.windows.iter().any(|w| w.active);
@@ -427,6 +502,27 @@ fn taskbar(shell: &Shell) -> Element<'_, Message> {
     .spacing(1.0)
     .align_x(Alignment::End);
 
+    // The thin strip at the far right, as on Windows: shows the desktop,
+    // and a second click brings the windows back.
+    let show_desktop = button(
+        container(
+            container(gap::horizontal())
+                .width(1)
+                .height(18)
+                .style(move |_| container::Style {
+                    background: Some(color(p.text_muted).scale_alpha(0.5).into()),
+                    ..container::Style::default()
+                }),
+        )
+        .center_y(TASKBAR_HEIGHT)
+        .padding(Padding::ZERO.left(4.0)),
+    )
+    .width(12)
+    .height(Fill)
+    .padding(0)
+    .style(style::ghost(p, false, 0.0))
+    .on_press(Message::Comp("show-desktop".into()));
+
     // The keyboard language, as on Windows, when there is more than one.
     let (layout, layouts) = &shell.keyboard;
     let language: Element<'_, Message> = if *layouts > 1 {
@@ -454,9 +550,10 @@ fn taskbar(shell: &Shell) -> Element<'_, Message> {
         language,
         hint(status.into(), "Quick settings"),
         container(clock).padding([0.0, space::SM]),
+        hint(show_desktop.into(), "Show desktop"),
     ]
     .spacing(space::XS)
-    .padding([0.0, space::SM])
+    .padding(Padding::ZERO.left(space::SM))
     .align_y(Alignment::Center)
     .height(Fill);
 

@@ -124,6 +124,10 @@ pub struct Horizon {
     /// Lets a playing video keep the screen on. Kept alive.
     #[allow(dead_code)]
     pub idle_inhibit_state: smithay::wayland::idle_inhibit::IdleInhibitManagerState,
+    /// Virtual desktops and the windows on the ones not shown.
+    pub desktops: crate::desktops::Desktops,
+    /// Where a window being dragged would snap, shown as a light rectangle.
+    pub snap_preview: Option<Rectangle<i32, Logical>>,
 }
 
 impl Horizon {
@@ -202,6 +206,8 @@ impl Horizon {
             pointer_gestures_state,
             swipe: None,
             desktop_hidden: Vec::new(),
+            desktops: Default::default(),
+            snap_preview: None,
             session_lock_state,
             lock: Default::default(),
             cursor: CursorImageStatus::default_named(),
@@ -220,6 +226,7 @@ impl Horizon {
             idle_inhibit_state,
         };
         state.apply_prefs();
+        state.write_desktops();
         state
     }
 
@@ -506,6 +513,9 @@ impl XdgShellHandler for Horizon {
         if let Some(window) = closed {
             self.announce_closed(&window);
         }
+        if let Some(window) = self.desktops.find_parked(surface.wl_surface()) {
+            self.desktops.forget(&window);
+        }
         let next = self.space.elements().last().cloned();
         self.focus_window(next.as_ref());
     }
@@ -542,6 +552,7 @@ impl XdgShellHandler for Horizon {
             start_data,
             window,
             initial_window_location,
+            unsnapped: false,
         };
         pointer.set_grab(self, grab, serial, Focus::Clear);
     }

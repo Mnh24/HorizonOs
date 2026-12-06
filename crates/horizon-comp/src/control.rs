@@ -7,6 +7,10 @@
 //! - `quit`: end the session (Start menu > Sign out).
 //! - `next-layout`: switch to the next keyboard language (the taskbar's
 //!   language button).
+//! - `show-desktop`: the taskbar's show-desktop button (press again to
+//!   bring the windows back).
+//! - `desktop N`, `new-desktop`, `close-desktop`, `rename-desktop N NAME`:
+//!   virtual desktops (Task View).
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -56,6 +60,32 @@ fn handle(state: &mut Horizon, stream: UnixStream) {
         Some(("screenshot", path)) if !path.is_empty() => {
             state.screenshots.push((PathBuf::from(path), Some(reply)));
             state.redraw();
+        }
+        Some(("desktop", number)) => {
+            if let Ok(number) = number.trim().parse() {
+                state.switch_desktop(number);
+            }
+            let _ = writeln!(reply, "ok");
+        }
+        Some(("rename-desktop", rest)) => {
+            if let Some((number, name)) = rest.split_once(' ') {
+                if let Ok(number) = number.parse() {
+                    state.rename_desktop(number, name);
+                }
+            }
+            let _ = writeln!(reply, "ok");
+        }
+        None if line.trim() == "new-desktop" => {
+            state.new_desktop();
+            let _ = writeln!(reply, "ok");
+        }
+        None if line.trim() == "close-desktop" => {
+            state.close_desktop();
+            let _ = writeln!(reply, "ok");
+        }
+        None if line.trim() == "show-desktop" => {
+            state.shortcut(crate::input::Shortcut::ShowDesktop);
+            let _ = writeln!(reply, "ok");
         }
         None if line.trim() == "next-layout" => {
             state.next_layout();

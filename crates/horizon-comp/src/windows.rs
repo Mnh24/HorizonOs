@@ -44,6 +44,8 @@ struct WindowExtra {
     restore: RefCell<Option<Rectangle<i32, Logical>>>,
     /// Where the window was when it was minimised.
     hidden_at: RefCell<Option<Point<i32, Logical>>>,
+    /// The part of the screen it is snapped to.
+    zone: RefCell<Option<Zone>>,
 }
 
 fn extra(window: &Window) -> &WindowExtra {
@@ -64,6 +66,77 @@ impl ToplevelList {
             global: display.create_global::<Horizon, Manager, ()>(3, ()),
             managers: Vec::new(),
         }
+    }
+}
+
+/// A part of the screen a window can be snapped to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Zone {
+    Maximize,
+    Left,
+    Right,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// How near the screen's edge the pointer must be, in pixels.
+const EDGE: f64 = 4.0;
+/// How far from a corner still counts as the corner.
+const CORNER: f64 = 120.0;
+
+/// The zone for a pointer at `(x, y)` on a screen of `(w, h)`.
+fn zone_for((x, y): (f64, f64), (w, h): (f64, f64)) -> Option<Zone> {
+    let left = x <= EDGE;
+    let right = x >= w - 1.0 - EDGE;
+    let top = y <= EDGE;
+    if left || right {
+        let zone = if y <= CORNER {
+            if left {
+                Zone::TopLeft
+            } else {
+                Zone::TopRight
+            }
+        } else if y >= h - CORNER {
+            if left {
+                Zone::BottomLeft
+            } else {
+                Zone::BottomRight
+            }
+        } else if left {
+            Zone::Left
+        } else {
+            Zone::Right
+        };
+        return Some(zone);
+    }
+    if top {
+        return Some(if x <= CORNER {
+            Zone::TopLeft
+        } else if x >= w - CORNER {
+            Zone::TopRight
+        } else {
+            Zone::Maximize
+        });
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edges_and_corners_snap() {
+        let screen = (1366.0, 768.0);
+        assert_eq!(zone_for((0.0, 400.0), screen), Some(Zone::Left));
+        assert_eq!(zone_for((1365.0, 400.0), screen), Some(Zone::Right));
+        assert_eq!(zone_for((600.0, 0.0), screen), Some(Zone::Maximize));
+        assert_eq!(zone_for((0.0, 10.0), screen), Some(Zone::TopLeft));
+        assert_eq!(zone_for((1365.0, 760.0), screen), Some(Zone::BottomRight));
+        assert_eq!(zone_for((30.0, 0.0), screen), Some(Zone::TopLeft));
+        assert_eq!(zone_for((600.0, 400.0), screen), None);
     }
 }
 
@@ -101,6 +174,7 @@ impl Horizon {
     /// Fills the usable screen with `window`, or puts it back.
     pub fn maximize(&mut self, window: &Window, on: bool) {
         let extra = extra(window);
+        extra.zone.borrow_mut().take();
         if on {
             let (Some(area), Some(location)) = (self.usable_area(), self.space.element_location(window))
             else {
@@ -131,24 +205,84 @@ impl Horizon {
 
     /// Snaps `window` to one half of the screen (Win+Left, Win+Right).
     pub fn snap(&mut self, window: &Window, side: Side) {
-        let (Some(area), Some(location)) = (self.usable_area(), self.space.element_location(window)) else {
+        let zone = match side {
+            Side::Left => Zone::Left,
+            Side::Right => Zone::Right,
+        };
+        self.snap_to(window, zone);
+    }
+
+    /// Puts `window` in a part of the screen: a half, a quarter, or all of it.
+    pub fn snap_to(&mut self, window: &Window, zone: Zone) {
+        if zone == Zone::Maximize {
+            self.maximize(window, true);
+            return;
+        }
+        let (Some(area), Some(location)) = (self.zone_area(zone), self.space.element_location(window)) else {
             return;
         };
         extra(window)
             .restore
             .borrow_mut()
             .get_or_insert(Rectangle::new(location, window.geometry().size));
-        let half = area.size.w / 2;
-        let x = match side {
-            Side::Left => area.loc.x,
-            Side::Right => area.loc.x + area.size.w - half,
-        };
-        self.set_geometry(
-            window,
-            Rectangle::new((x, area.loc.y).into(), (half, area.size.h).into()),
-            false,
-        );
+        self.set_geometry(window, area, false);
+        *extra(window).zone.borrow_mut() = Some(zone);
         self.focus_window(Some(window));
+        self.announce_windows();
+    }
+
+    /// The part of the screen `window` is snapped to, if any.
+    pub fn snapped_zone(window: &Window) -> Option<Zone> {
+        *extra(window).zone.borrow()
+    }
+
+    /// The part of the usable screen a zone covers.
+    pub fn zone_area(&self, zone: Zone) -> Option<Rectangle<i32, Logical>> {
+        let area = self.usable_area()?;
+        let (x, y, w, h) = (area.loc.x, area.loc.y, area.size.w, area.size.h);
+        let (half_w, half_h) = (w / 2, h / 2);
+        let (left, top) = (x, y);
+        let (right, bottom) = (x + w - half_w, y + h - half_h);
+        let rect = |x: i32, y: i32, w: i32, h: i32| Rectangle::new((x, y).into(), (w, h).into());
+        Some(match zone {
+            Zone::Maximize => area,
+            Zone::Left => rect(left, top, half_w, h),
+            Zone::Right => rect(right, top, half_w, h),
+            Zone::TopLeft => rect(left, top, half_w, half_h),
+            Zone::TopRight => rect(right, top, half_w, half_h),
+            Zone::BottomLeft => rect(left, bottom, half_w, half_h),
+            Zone::BottomRight => rect(right, bottom, half_w, half_h),
+        })
+    }
+
+    /// The zone a window dragged with the pointer at `pointer` snaps to:
+    /// the screen's edges and corners, as on Windows.
+    pub fn zone_at(&self, pointer: Point<f64, Logical>) -> Option<Zone> {
+        let output = self.output()?;
+        let screen = self.space.output_geometry(&output)?;
+        zone_for(
+            (
+                pointer.x - f64::from(screen.loc.x),
+                pointer.y - f64::from(screen.loc.y),
+            ),
+            (f64::from(screen.size.w), f64::from(screen.size.h)),
+        )
+    }
+
+    /// Dragging a snapped or maximised window gives it back its old size.
+    /// Returns the new width, so the pointer can keep its place in it.
+    pub fn unsnap_for_drag(&mut self, window: &Window) -> Option<i32> {
+        extra(window).zone.borrow_mut().take();
+        let previous = extra(window).restore.borrow_mut().take()?;
+        if let Some(toplevel) = window.toplevel() {
+            toplevel.with_pending_state(|state| {
+                state.size = Some(previous.size);
+                state.states.unset(xdg_toplevel::State::Maximized);
+            });
+            toplevel.send_pending_configure();
+        }
+        self.announce_windows();
+        Some(previous.size.w)
     }
 
     /// Hides `window` until it is chosen again in the taskbar.
@@ -243,6 +377,25 @@ impl Horizon {
                 *extra.announced.borrow_mut() = Some(now);
             }
         }
+    }
+
+    /// Where a minimised window comes back.
+    pub fn minimized_location(&self, window: &Window) -> Option<Point<i32, Logical>> {
+        *extra(window).hidden_at.borrow()
+    }
+
+    pub fn set_minimized_location(&self, window: &Window, location: Point<i32, Logical>) {
+        *extra(window).hidden_at.borrow_mut() = Some(location);
+    }
+
+    /// The taskbars stop listing `window` (it went to another desktop);
+    /// it is announced again when it comes back.
+    pub fn forget_handles(&self, window: &Window) {
+        let extra = extra(window);
+        for handle in extra.handles.borrow_mut().drain(..) {
+            handle.closed();
+        }
+        *extra.announced.borrow_mut() = None;
     }
 
     /// Tells every taskbar a window has closed.

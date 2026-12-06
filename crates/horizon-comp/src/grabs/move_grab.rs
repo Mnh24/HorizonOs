@@ -17,7 +17,12 @@ pub struct MoveSurfaceGrab {
     pub start_data: PointerGrabStartData<Horizon>,
     pub window: Window,
     pub initial_window_location: Point<i32, Logical>,
+    /// Set once a snapped or maximised window got its old size back.
+    pub unsnapped: bool,
 }
+
+/// How far the pointer must move before a snapped window lets go.
+const UNSNAP_DISTANCE: f64 = 12.0;
 
 impl PointerGrab<Horizon> for MoveSurfaceGrab {
     fn motion(
@@ -31,9 +36,24 @@ impl PointerGrab<Horizon> for MoveSurfaceGrab {
         handle.motion(data, None, event);
 
         let delta = event.location - self.start_data.location;
+        if !self.unsnapped && (delta.x.abs() + delta.y.abs()) > UNSNAP_DISTANCE {
+            self.unsnapped = true;
+            let old_width = f64::from(self.window.geometry().size.w.max(1));
+            if let Some(width) = data.unsnap_for_drag(&self.window) {
+                // Keep the pointer at the same place across the title bar.
+                let grabbed = self.start_data.location.x - f64::from(self.initial_window_location.x);
+                let kept = grabbed * f64::from(width) / old_width;
+                self.initial_window_location.x = (self.start_data.location.x - kept).round() as i32;
+            }
+        }
         let new_location = self.initial_window_location.to_f64() + delta;
         data.space
             .map_element(self.window.clone(), new_location.to_i32_round(), true);
+        let preview = data.zone_at(event.location).and_then(|zone| data.zone_area(zone));
+        if preview != data.snap_preview {
+            data.snap_preview = preview;
+        }
+        data.redraw();
     }
 
     fn relative_motion(
@@ -59,8 +79,19 @@ impl PointerGrab<Horizon> for MoveSurfaceGrab {
         const BTN_LEFT: u32 = 0x110;
 
         if !handle.current_pressed().contains(&BTN_LEFT) {
+            // Let go at a screen edge or corner: snap there.
+            let pointer = handle.current_location();
+            let zone = data
+                .snap_preview
+                .is_some()
+                .then(|| data.zone_at(pointer))
+                .flatten();
             // No more buttons are pressed, release the grab.
             handle.unset_grab(self, data, event.serial, event.time, true);
+            if let Some(zone) = zone {
+                data.snap_to(&self.window, zone);
+            }
+            data.redraw();
         }
     }
 
@@ -148,5 +179,9 @@ impl PointerGrab<Horizon> for MoveSurfaceGrab {
         &self.start_data
     }
 
-    fn unset(&mut self, _data: &mut Horizon) {}
+    fn unset(&mut self, data: &mut Horizon) {
+        if data.snap_preview.take().is_some() {
+            data.redraw();
+        }
+    }
 }

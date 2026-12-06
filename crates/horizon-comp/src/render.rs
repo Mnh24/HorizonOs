@@ -16,6 +16,7 @@
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::element::memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement};
+use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
 use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
 use smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement;
 use smithay::backend::renderer::element::texture::TextureRenderElement;
@@ -39,7 +40,12 @@ smithay::backend::renderer::element::render_elements! {
     Surface=WaylandSurfaceRenderElement<GlesRenderer>,
     Texture=TextureRenderElement<GlesTexture>,
     Memory=MemoryRenderBufferRenderElement<GlesRenderer>,
+    Solid=SolidColorRenderElement,
 }
+
+/// The light rectangle showing where a dragged window will snap.
+const SNAP_PREVIEW: [f32; 4] = [0.28, 0.50, 0.95, 1.0];
+const SNAP_PREVIEW_ALPHA: f32 = 0.28;
 
 /// Whether row 0 of the scene texture is the top of the screen (checked by
 /// the screenshot test in `docs/COMPOSITOR.md`).
@@ -67,6 +73,7 @@ pub struct Frames {
     /// When only the pointer moved, it is shown again instead of drawing
     /// every window and the blur once more.
     last_scene: Option<(String, GlesTexture)>,
+    snap_preview: SolidColorBuffer,
 }
 
 impl Frames {
@@ -99,6 +106,7 @@ impl Frames {
             arrow: crate::cursor::arrow(),
             draw_cursor: false,
             last_scene: None,
+            snap_preview: SolidColorBuffer::default(),
         }
     }
 
@@ -238,6 +246,21 @@ impl Frames {
             }
         }
         drop(layers);
+        if let Some(area) = state.snap_preview {
+            let origin = state
+                .space
+                .output_geometry(output)
+                .map(|g| g.loc)
+                .unwrap_or_default();
+            self.snap_preview.update(area.size, SNAP_PREVIEW);
+            above.push(FrameElement::Solid(SolidColorRenderElement::from_buffer(
+                &self.snap_preview,
+                (area.loc - origin).to_physical(1),
+                1.0,
+                SNAP_PREVIEW_ALPHA,
+                Kind::Unspecified,
+            )));
+        }
 
         let name = output.name();
         if !state.scene_changed {

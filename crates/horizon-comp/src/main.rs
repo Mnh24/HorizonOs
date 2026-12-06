@@ -7,6 +7,7 @@ mod backend;
 mod blur;
 mod control;
 mod cursor;
+mod desktops;
 mod gestures;
 mod grabs;
 mod hardware;
@@ -35,6 +36,7 @@ Usage:
   --screenshot    Save what the running compositor shows as a PNG file
   --quit          End the running session (sign out)
   --next-layout   Switch the running session to the next keyboard language
+  --send COMMAND  Send a control command, e.g. --send \"desktop 1\" (see control.rs)
   -- COMMAND      Start COMMAND once ready, for example: -- horizon-shell --session
 
 Set HORIZON_BLUR=0 to turn frosted glass off.
@@ -98,6 +100,15 @@ fn main() {
             }
             "--next-layout" => {
                 if let Err(problem) = control::send("next-layout") {
+                    fail(&problem);
+                }
+                return;
+            }
+            "--send" => {
+                let Some(command) = args.next() else {
+                    fail("--send needs a command");
+                };
+                if let Err(problem) = control::send(&command) {
                     fail(&problem);
                 }
                 return;

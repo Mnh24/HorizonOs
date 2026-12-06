@@ -268,6 +268,8 @@ enum Message {
     Tick,
     /// The taskbar's language button: switch keyboard language.
     NextLayout,
+    /// A command for the compositor: `show-desktop`, `desktop 2`, ...
+    Comp(String),
     /// The watcher read the system state and it differs from before.
     StatusChanged(Status),
     /// Session mode: a surface is ready to be drawn on and take input.
@@ -419,6 +421,8 @@ struct Shell {
     /// The keyboard language in use and how many there are, as the
     /// compositor last wrote them.
     keyboard: (String, usize),
+    /// Virtual desktops: the current one, and their names.
+    desktops: (usize, Vec<String>),
     networks: Vec<WifiNetwork>,
     /// The network chosen in the list: its buttons and password field show.
     picked: Option<String>,
@@ -500,6 +504,7 @@ impl Shell {
             notifications: Vec::new(),
             shortcuts: apps::settings_shortcuts(),
             keyboard: read_keyboard(),
+            desktops: read_desktops(),
             desktop_dir: desktop::desktop_dir(),
             desktop_items: Vec::new(),
             desktop_selected: None,
@@ -958,20 +963,12 @@ impl Shell {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::NextLayout => {
-                // The compositor switches; the file it writes tells us.
-                std::thread::spawn(|| {
-                    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
-                        use std::io::Write;
-                        let path = PathBuf::from(dir).join("horizon-comp.sock");
-                        if let Ok(mut stream) = std::os::unix::net::UnixStream::connect(path) {
-                            let _ = writeln!(stream, "next-layout");
-                        }
-                    }
-                });
-            }
+            // The compositor switches; the file it writes tells us.
+            Message::NextLayout => tell_compositor("next-layout".into()),
+            Message::Comp(command) => tell_compositor(command),
             Message::Tick => {
                 self.keyboard = read_keyboard();
+                self.desktops = read_desktops();
                 self.now = Local::now();
                 self.reload_config_if_changed();
                 self.refresh_desktop();
@@ -1561,6 +1558,35 @@ fn keyboard_file() -> Option<PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join("horizon-keyboard"))
 }
 
+/// Sends one command to horizon-comp's control socket, off this thread.
+fn tell_compositor(command: String) {
+    std::thread::spawn(move || {
+        if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+            use std::io::Write;
+            let path = PathBuf::from(dir).join("horizon-comp.sock");
+            if let Ok(mut stream) = std::os::unix::net::UnixStream::connect(path) {
+                let _ = writeln!(stream, "{command}");
+            }
+        }
+    });
+}
+
+/// `$XDG_RUNTIME_DIR/horizon-desktops`, written by horizon-comp: the
+/// current virtual desktop's number, then one name per line.
+fn desktops_file() -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join("horizon-desktops"))
+}
+
+fn read_desktops() -> (usize, Vec<String>) {
+    let text = desktops_file()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .unwrap_or_default();
+    let mut lines = text.lines();
+    let current = lines.next().and_then(|n| n.trim().parse().ok()).unwrap_or(0);
+    let names: Vec<String> = lines.map(str::to_string).collect();
+    (current, names)
+}
+
 fn read_keyboard() -> (String, usize) {
     let text = keyboard_file()
         .and_then(|path| std::fs::read_to_string(path).ok())
@@ -1589,12 +1615,14 @@ fn watch_changes() -> impl iced::futures::Stream<Item = Message> {
             let config = Config::default_path();
             let desktop = desktop::desktop_dir();
             let keyboard = keyboard_file();
+            let desktops = desktops_file();
             let stamp = || {
                 (
                     Local::now().format("%Y-%m-%d %H:%M").to_string(),
                     config.as_deref().and_then(modified),
                     desktop.as_deref().and_then(modified),
                     keyboard.as_deref().and_then(modified),
+                    desktops.as_deref().and_then(modified),
                 )
             };
             let mut last = stamp();

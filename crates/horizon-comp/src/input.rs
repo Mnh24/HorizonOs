@@ -11,7 +11,7 @@ use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent};
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 
 use crate::state::Horizon;
-use crate::windows::Side;
+use crate::windows::{Side, Zone};
 
 /// Keys the desktop handles itself, as on Windows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +42,12 @@ pub enum Shortcut {
     Lock,
     /// Win+D: show the desktop, or bring the windows back.
     ShowDesktop,
+    /// Win+Ctrl+D, Win+Ctrl+Left and Right, Win+Ctrl+F4: virtual desktops.
+    NewDesktop,
+    NextDesktop(bool),
+    CloseDesktop,
+    /// Win+Ctrl+Shift+Left and Right: take the window to the desktop beside.
+    MoveToDesktop(bool),
 }
 
 impl Horizon {
@@ -87,6 +93,20 @@ impl Horizon {
                                 {
                                     let console = (raw - Keysym::XF86_Switch_VT_1.raw() + 1) as i32;
                                     return FilterResult::Intercept(Shortcut::Console(console));
+                                }
+                            }
+                            if modifiers.logo && modifiers.ctrl {
+                                let shortcut = match sym {
+                                    Keysym::Left if modifiers.shift => Some(Shortcut::MoveToDesktop(false)),
+                                    Keysym::Right if modifiers.shift => Some(Shortcut::MoveToDesktop(true)),
+                                    Keysym::Left => Some(Shortcut::NextDesktop(false)),
+                                    Keysym::Right => Some(Shortcut::NextDesktop(true)),
+                                    Keysym::d | Keysym::D => Some(Shortcut::NewDesktop),
+                                    Keysym::F4 => Some(Shortcut::CloseDesktop),
+                                    _ => None,
+                                };
+                                if let Some(shortcut) = shortcut {
+                                    return FilterResult::Intercept(shortcut);
                                 }
                             }
                             if modifiers.logo {
@@ -351,13 +371,42 @@ impl Horizon {
             }
             Shortcut::Maximize => {
                 if let Some(window) = self.focused_window() {
-                    let on = !Horizon::is_maximized(&window);
-                    self.maximize(&window, on);
+                    // A window in a half goes to that half's top quarter,
+                    // as on Windows.
+                    match Horizon::snapped_zone(&window) {
+                        Some(Zone::Left) => self.snap_to(&window, Zone::TopLeft),
+                        Some(Zone::Right) => self.snap_to(&window, Zone::TopRight),
+                        Some(Zone::BottomLeft) => self.snap_to(&window, Zone::Left),
+                        Some(Zone::BottomRight) => self.snap_to(&window, Zone::Right),
+                        _ => {
+                            let on = !Horizon::is_maximized(&window);
+                            self.maximize(&window, on);
+                        }
+                    }
                 }
             }
             Shortcut::Minimize => {
                 if let Some(window) = self.focused_window() {
-                    self.minimize(&window);
+                    match Horizon::snapped_zone(&window) {
+                        Some(Zone::Left) => self.snap_to(&window, Zone::BottomLeft),
+                        Some(Zone::Right) => self.snap_to(&window, Zone::BottomRight),
+                        Some(Zone::TopLeft) => self.snap_to(&window, Zone::Left),
+                        Some(Zone::TopRight) => self.snap_to(&window, Zone::Right),
+                        _ if Horizon::is_maximized(&window) => self.maximize(&window, false),
+                        _ => self.minimize(&window),
+                    }
+                }
+            }
+            Shortcut::NewDesktop => self.new_desktop(),
+            Shortcut::CloseDesktop => self.close_desktop(),
+            Shortcut::NextDesktop(forward) => {
+                if let Some(to) = self.desktop_beside(forward) {
+                    self.switch_desktop(to);
+                }
+            }
+            Shortcut::MoveToDesktop(forward) => {
+                if let (Some(window), Some(to)) = (self.focused_window(), self.desktop_beside(forward)) {
+                    self.move_window_to_desktop(&window, to);
                 }
             }
             Shortcut::Run(command) => crate::spawn(command),

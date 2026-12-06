@@ -19,6 +19,11 @@ icon!(
     r#"<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>"#
 );
 icon!(
+    TASK_VIEW,
+    r#"<rect x="3" y="5" width="8" height="14" rx="2"/><rect x="13" y="5" width="8" height="9" rx="2"/><path d="M13 18.5h8"/>"#
+);
+icon!(PLUS, r#"<path d="M12 5v14"/><path d="M5 12h14"/>"#);
+icon!(
     START,
     r#"<path d="M2.5 15.5h19"/><path d="M6 15.5a6 6 0 0 1 12 0"/><path d="M7 19.5h10"/>"#
 );
