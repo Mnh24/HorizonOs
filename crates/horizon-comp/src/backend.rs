@@ -62,8 +62,28 @@ pub(crate) fn frame_done(state: &mut Horizon, output: &Output) {
     let _ = state.display_handle.flush_clients();
 }
 
-/// Saves every screenshot asked for from one frame's pixels.
+/// True when the next frame must be read back: for a screenshot, or for
+/// the screen recording.
+pub(crate) fn wants_pixels(state: &Horizon) -> bool {
+    !state.screenshots.is_empty() || state.wants_recording_frame()
+}
+
+/// While recording, a frame drawn too soon after the last captured one is
+/// not captured; drawing again shortly makes sure the change is recorded.
+pub(crate) fn recording_catch_up(state: &mut Horizon, captured: bool) {
+    if state.recorder.is_some() && !captured {
+        state.needs_redraw = true;
+    }
+}
+
+/// Saves every screenshot asked for from one frame's pixels, and adds the
+/// frame to the screen recording.
 pub(crate) fn save_screenshots(state: &mut Horizon, result: Result<(Vec<u8>, (i32, i32)), String>) {
+    if let Ok((pixels, size)) = &result {
+        if state.wants_recording_frame() {
+            state.record_frame(pixels, *size);
+        }
+    }
     for (path, reply) in state.screenshots.drain(..) {
         let answer = match &result {
             Ok((pixels, (w, h))) => write_png(&path, *w as u32, *h as u32, pixels).map(|()| "ok".to_string()),
@@ -82,6 +102,7 @@ pub(crate) fn save_screenshots(state: &mut Horizon, result: Result<(Vec<u8>, (i3
 
 fn after_frame(state: &mut Horizon, output: &Output, saved: Option<Result<Vec<u8>, String>>) {
     frame_done(state, output);
+    recording_catch_up(state, saved.is_some());
     if let Some(result) = saved {
         let size = output.current_mode().map(|m| m.size).unwrap_or_default();
         save_screenshots(state, result.map(|pixels| (pixels, (size.w, size.h))));
@@ -113,7 +134,7 @@ pub(crate) fn read_pixels(
     Ok(pixels)
 }
 
-fn write_png(path: &std::path::Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
+pub(crate) fn write_png(path: &std::path::Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
     let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
     encoder.set_color(png::ColorType::Rgba);
@@ -149,6 +170,7 @@ pub fn headless(size: (i32, i32), after_start: impl FnOnce(&Horizon, bool)) -> R
     event_loop
         .handle()
         .insert_source(Timer::from_duration(FRAME), move |_, _, state| {
+            crate::thumbnails::save(state, &mut renderer);
             if state.needs_redraw || !state.screenshots.is_empty() {
                 state.needs_redraw = false;
                 let saved = match renderer.bind(&mut screen) {
@@ -157,7 +179,7 @@ pub fn headless(size: (i32, i32), after_start: impl FnOnce(&Horizon, bool)) -> R
                         if let Err(problem) = &drawn {
                             eprintln!("horizon-comp: a frame could not be drawn: {problem}");
                         }
-                        (!state.screenshots.is_empty())
+                        wants_pixels(state)
                             .then(|| drawn.and_then(|()| read_pixels(&mut renderer, &target, size)))
                     }
                     Err(problem) => Some(Err(problem.to_string())),
@@ -210,6 +232,7 @@ pub fn windowed(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> 
             }
             WinitEvent::Input(event) => state.process_input(event),
             WinitEvent::Redraw => {
+                crate::thumbnails::save(state, backend.renderer());
                 if state.needs_redraw || !state.screenshots.is_empty() {
                     state.needs_redraw = false;
                     let size = backend.window_size();
@@ -219,7 +242,7 @@ pub fn windowed(after_start: impl FnOnce(&Horizon, bool)) -> Result<(), String> 
                             if let Err(problem) = &drawn {
                                 eprintln!("horizon-comp: a frame could not be drawn: {problem}");
                             }
-                            (!state.screenshots.is_empty()).then(|| {
+                            wants_pixels(state).then(|| {
                                 drawn.and_then(|()| read_pixels(renderer, &target, (size.w, size.h)))
                             })
                         }

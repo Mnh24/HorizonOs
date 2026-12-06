@@ -217,7 +217,8 @@ impl Hardware {
         if !self.active || self.off {
             return;
         }
-        let wants_screenshot = !state.screenshots.is_empty();
+        crate::thumbnails::save(state, &mut self.renderer);
+        let wants_screenshot = crate::backend::wants_pixels(state);
         let mut saved = None;
         let mut drew = false;
         for screen in self.screens.values_mut() {
@@ -250,6 +251,9 @@ impl Hardware {
         if drew || saved.is_some() {
             state.needs_redraw = false;
             state.scene_changed = false;
+        }
+        if drew {
+            crate::backend::recording_catch_up(state, saved.is_some());
         }
         if let Some(saved) = saved {
             crate::backend::save_screenshots(state, saved);

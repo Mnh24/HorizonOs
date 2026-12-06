@@ -89,6 +89,10 @@ keeping files safe. Everything below works; nothing is a mock-up.
   `Win+Ctrl+Left/Right` switch, `Win+Ctrl+F4` close (its windows move to the
   next one), `Win+Ctrl+Shift+Left/Right` moves the window.
 - **Show desktop** strip at the far right of the taskbar.
+- **Task View shows a picture of each window**, not just its icon.
+- **Screen recorder**: `Win+Alt+R` (or *Record screen* in Start) starts and
+  stops it; a red **Stop** button shows on the taskbar meanwhile. Videos go
+  to Videos → Screen recordings (MP4). Sound is not recorded.
 - **Accent colour**: eight colours in Settings → Personalisation.
 
 **Settings**
@@ -98,13 +102,17 @@ keeping files safe. Everything below works; nothing is a mock-up.
   memory with **End** buttons (your own programs only), the disk type
   (HDD, SSD, NVMe) with advice, the start-up time and the slowest services.
 - **Privacy & security**: a **firewall** (nftables, on by default: nothing
-  from outside gets in except what printers and the hotspot need), **lock when
+  from outside gets in except what printers and the hotspot need), **allow an
+  app through the firewall** (shared folders, LocalSend, KDE Connect,
+  Steam, remote desktop, SSH), **lock when
   the screen turns off** (on by default), disk encryption status, app
   permissions, and the **update history**.
 - **Backup**: copy Desktop, Documents, Pictures, Videos (you choose) to a USB
   drive, by hand or **once a day by itself** while it is plugged in; **Restore
   everything** puts back missing or older files. Files deleted on the
-  computer stay in the backup.
+  computer stay in the backup. **Reset desktop settings** (under Recovery)
+  puts the look, taskbar, mouse, power and clock settings back as after
+  installing, keeping your files, apps, Wi-Fi and keyboard languages.
 - **Network troubleshooter**: checks the connection step by step (network,
   router, internet, web addresses) and says what to do. **Saved networks**
   can be forgotten.
@@ -123,12 +131,13 @@ keeping files safe. Everything below works; nothing is a mock-up.
   Characters and a QR-code scanner.
 
 **Not in this version** (planned, or not possible yet, said plainly):
-- No system snapshots or "Reset this PC": the backup copies your files, not
-  HorizonOS. HorizonOS is put back by installing it again.
-- No screen recorder, and no window thumbnails in Task View yet.
-- Several monitors are not tested.
+- No system snapshots: the disk is ext4, and a copy of the system would
+  need several GB that small disks do not have. "Reset desktop settings"
+  and the file backup cover the common cases; HorizonOS itself is put back
+  by installing it again.
+- The screen recorder records the picture only, not sound.
+- Several monitors are supported by the compositor but not tested.
 - Windows programs: `.exe` files open with Wine, but many do not work.
-- The firewall cannot yet be set per app.
 
 ## New in 0.3.1
 

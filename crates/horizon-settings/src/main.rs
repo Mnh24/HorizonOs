@@ -125,6 +125,8 @@ enum AdminChange {
     DeviceName(String),
     CleanSystem,
     Firewall(bool),
+    /// Let these apps through the firewall (and no others).
+    FirewallApps(Vec<String>),
 }
 
 impl AdminChange {
@@ -137,6 +139,7 @@ impl AdminChange {
             AdminChange::CleanSystem => "Delete kept update files and old system logs".into(),
             AdminChange::Firewall(true) => "Turn the firewall on".into(),
             AdminChange::Firewall(false) => "Turn the firewall off".into(),
+            AdminChange::FirewallApps(_) => "Change which apps the firewall lets through".into(),
         }
     }
 
@@ -147,6 +150,7 @@ impl AdminChange {
             AdminChange::DeviceName(name) => settings::set_device_name(password, &name),
             AdminChange::CleanSystem => storage::clean_system(password),
             AdminChange::Firewall(on) => horizon_core::security::set_firewall(password, on),
+            AdminChange::FirewallApps(ids) => horizon_core::security::set_firewall_apps(password, &ids),
         }
     }
 }

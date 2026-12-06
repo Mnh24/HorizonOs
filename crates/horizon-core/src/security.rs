@@ -32,6 +32,89 @@ pub fn set_firewall(password: &str, on: bool) -> Result<(), String> {
     crate::settings::run_as_admin(password, &["systemctl", action, "--now", FIREWALL_SERVICE], "").map(drop)
 }
 
+/// Apps that can be let through the firewall, as Windows' "Allow an app
+/// through the firewall": their id, name, what they are for, and the
+/// nftables rules that let other computers reach them.
+pub const FIREWALL_APPS: [(&str, &str, &str, &str); 6] = [
+    (
+        "sharing",
+        "Shared folders (Samba)",
+        "Other computers open folders this one shares.",
+        "udp dport { 137, 138 } accept\ntcp dport { 139, 445 } accept",
+    ),
+    (
+        "localsend",
+        "LocalSend",
+        "Receive files from phones and computers nearby.",
+        "tcp dport 53317 accept\nudp dport 53317 accept",
+    ),
+    (
+        "phone",
+        "KDE Connect and GSConnect",
+        "Link your phone: notifications, files and the clipboard.",
+        "tcp dport 1714-1764 accept\nudp dport 1714-1764 accept",
+    ),
+    (
+        "steam",
+        "Steam (Remote Play, local game copies)",
+        "Play from this computer on another screen, copy games between computers.",
+        "udp dport 27031-27036 accept\ntcp dport { 27036, 27040 } accept",
+    ),
+    (
+        "remote",
+        "Remote desktop (RDP and VNC)",
+        "Others see and use this screen when you start a remote desktop app.",
+        "tcp dport { 3389, 5900 } accept",
+    ),
+    (
+        "ssh",
+        "Remote terminal (SSH)",
+        "For experts: log in to this computer from another one.",
+        "tcp dport 22 accept",
+    ),
+];
+
+/// Where the rules of the allowed apps are kept; `firewall.nft` loads it.
+pub const FIREWALL_APPS_FILE: &str = "/etc/horizon/firewall-allowed.d/apps.nft";
+
+/// The ids of the apps let through the firewall.
+pub fn firewall_apps() -> Vec<String> {
+    parse_allowed(&fs::read_to_string(FIREWALL_APPS_FILE).unwrap_or_default())
+}
+
+fn parse_allowed(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|line| line.strip_prefix("# app: "))
+        .map(|id| id.trim().to_string())
+        .filter(|id| FIREWALL_APPS.iter().any(|(known, ..)| known == id))
+        .collect()
+}
+
+/// The rules file for `ids`.
+fn allowed_rules(ids: &[String]) -> String {
+    let mut text =
+        String::from("# Apps let through the firewall, written by Settings > Privacy & security.\n");
+    for (id, name, _, rules) in FIREWALL_APPS {
+        if !ids.iter().any(|chosen| chosen == id) {
+            continue;
+        }
+        text.push_str(&format!("# app: {id}\n# {name}\n"));
+        for rule in rules.lines() {
+            text.push_str(&format!("add rule inet horizon_firewall input {rule}\n"));
+        }
+    }
+    text
+}
+
+/// Lets `ids` through, and reloads the firewall if it is on.
+pub fn set_firewall_apps(password: &str, ids: &[String]) -> Result<(), String> {
+    let script = format!(
+        "mkdir -p /etc/horizon/firewall-allowed.d && cat > {FIREWALL_APPS_FILE} && \
+         if systemctl -q is-active {FIREWALL_SERVICE}; then systemctl restart {FIREWALL_SERVICE}; fi"
+    );
+    crate::settings::run_as_admin(password, &["sh", "-c", &script], &allowed_rules(ids)).map(drop)
+}
+
 /// Whether the disk HorizonOS runs from is encrypted (LUKS).
 pub fn disk_encrypted() -> Option<bool> {
     let source = run(&["findmnt", "-no", "SOURCE", "/"])?;
@@ -101,6 +184,20 @@ fn run(args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn firewall_apps_round_trip() {
+        let ids = vec!["ssh".to_string(), "localsend".to_string()];
+        let text = allowed_rules(&ids);
+        assert!(text.contains("add rule inet horizon_firewall input tcp dport 22 accept"));
+        assert!(text.contains("add rule inet horizon_firewall input udp dport 53317 accept"));
+        assert!(!text.contains("3389"));
+        // In the list's order, not the order chosen.
+        assert_eq!(
+            parse_allowed(&text),
+            vec!["localsend".to_string(), "ssh".to_string()]
+        );
+    }
 
     #[test]
     fn reads_pacman_log() {

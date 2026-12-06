@@ -33,3 +33,6 @@ table inet horizon_firewall {
         tcp dport 53 accept
     }
 }
+
+# Apps let through in Settings > Privacy & security ("Allow an app").
+include "/etc/horizon/firewall-allowed.d/*.nft"

@@ -87,6 +87,15 @@ fn handle(state: &mut Horizon, stream: UnixStream) {
             state.shortcut(crate::input::Shortcut::ShowDesktop);
             let _ = writeln!(reply, "ok");
         }
+        None if line.trim() == "thumbnails" => state.request_thumbnails(reply),
+        None if line.trim() == "record" => {
+            state.toggle_recording();
+            let _ = writeln!(reply, "ok");
+        }
+        None if line.trim() == "record-stop" => {
+            state.stop_recording();
+            let _ = writeln!(reply, "ok");
+        }
         None if line.trim() == "next-layout" => {
             state.next_layout();
             let _ = writeln!(reply, "ok");

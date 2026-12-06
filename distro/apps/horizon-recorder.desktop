@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Record screen
+GenericName=Screen recorder
+Comment=Start or stop recording the screen (Win+Alt+R). Videos go to Videos/Screen recordings
+Exec=horizon-comp --send record
+Icon=media-record
+Categories=AudioVideo;Video;Utility;
+Keywords=record;recorder;video;capture;screencast;

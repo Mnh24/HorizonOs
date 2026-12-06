@@ -29,6 +29,7 @@ install -Dm644 "$repo/distro/apps/horizon-settings.desktop" "$files/usr/share/ap
 install -Dm644 "$repo/distro/apps/horizon-store.desktop" "$files/usr/share/applications/horizon-store.desktop"
 install -Dm644 "$repo/distro/apps/horizon-clipboard.desktop" "$files/usr/share/applications/horizon-clipboard.desktop"
 install -Dm644 "$repo/distro/apps/horizon-sysinfo.desktop" "$files/usr/share/applications/horizon-sysinfo.desktop"
+install -Dm644 "$repo/distro/apps/horizon-recorder.desktop" "$files/usr/share/applications/horizon-recorder.desktop"
 grep -v '^#' "$repo/distro/iso/packages.x86_64" | sed '/^$/d' | install -Dm644 /dev/stdin "$files/usr/share/horizon/system-packages"
 install -Dm644 "$repo/distro/update/horizon-update.desktop" "$files/usr/share/applications/horizon-update.desktop"
 

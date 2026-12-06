@@ -328,10 +328,17 @@ fn window_card<'a>(
         .padding(space::XS)
         .style(style::ghost(p, false, radius::CONTROL))
         .on_press(Message::CloseWindow(window.id));
+    // The window's picture when the compositor made one, else its icon.
+    let picture: Element<'_, Message> = match shell.thumbnails.get(&window.id) {
+        Some(handle) => iced::widget::image(handle.clone())
+            .content_fit(iced::ContentFit::Contain)
+            .width(Fill)
+            .height(96)
+            .into(),
+        None => container(picture).padding(Padding::ZERO.top(space::LG)).into(),
+    };
     let body = column![
-        container(picture)
-            .center_x(Fill)
-            .padding(Padding::ZERO.top(space::LG)),
+        container(picture).center_x(Fill),
         text(title)
             .size(type_size::BODY)
             .font(MEDIUM)
@@ -544,9 +551,42 @@ fn taskbar(shell: &Shell) -> Element<'_, Message> {
         row![].into()
     };
 
+    // While the screen is recorded: a red dot that stops it.
+    let recording: Element<'_, Message> = if shell.recording {
+        let dot = container(gap::horizontal())
+            .width(10)
+            .height(10)
+            .style(move |_| container::Style {
+                background: Some(color(p.danger).into()),
+                border: iced::Border {
+                    radius: 5.0.into(),
+                    ..iced::Border::default()
+                },
+                ..container::Style::default()
+            });
+        let button = button(
+            container(
+                row![dot, text("Stop").size(type_size::CAPTION + 1.0)]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
+            )
+            .center_y(40.0),
+        )
+        .padding([0.0, space::SM])
+        .style(style::ghost(p, false, radius::CONTROL))
+        .on_press(Message::Comp("record-stop".into()));
+        hint(
+            button.into(),
+            "Recording the screen. Click, or press Win+Alt+R, to stop",
+        )
+    } else {
+        row![].into()
+    };
+
     let bar = row![
         left,
         gap::horizontal(),
+        recording,
         language,
         hint(status.into(), "Quick settings"),
         container(clock).padding([0.0, space::SM]),

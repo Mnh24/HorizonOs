@@ -225,6 +225,7 @@ starts by itself.
 | `Win+.` | Emoji |
 | `Print Screen` | Screenshot of the whole screen, saved in Pictures/Screenshots |
 | `Win+Shift+S` | Screenshot of an area you pick |
+| `Win+Alt+R` | Start or stop recording the screen (saved in Videos/Screen recordings) |
 | `Ctrl+Shift+Esc` or `Ctrl+Alt+Delete` | Task manager |
 | `Win+D` | Show the desktop; press again to bring the windows back |
 | `Win+I` | Settings |
@@ -246,7 +247,9 @@ starts by itself.
 | Text size | **Settings → Accessibility → Text size** (100% to 175%) |
 | Searching for a setting | Type it in the Start menu, for example "wifi", "printer" or "storage" |
 | Task Manager, performance | **Settings → Performance**: desktop look, memory, programs using the most memory |
-| Windows Security, firewall | **Settings → Privacy & security** |
+| Windows Security, firewall | **Settings → Privacy & security** (also "Allow apps through the firewall") |
+| Reset settings | **Settings → Backup → Recovery → Reset desktop settings** (files kept) |
+| Xbox Game Bar screen recording | `Win+Alt+R`, or *Record screen* in Start |
 | File History, Backup | **Settings → Backup** (to a USB drive) |
 | Network troubleshooter | **Settings → Network & internet → Network troubleshooter** |
 | Accent colour | **Settings → Personalisation → Accent colour** |
@@ -304,7 +307,7 @@ swipes do not.
   quick settings), not in the panel itself.
 - No system snapshots or "Reset this PC": **Settings → Backup** copies your
   files to a USB drive; HorizonOS itself is put back by installing it again.
-- No screen recorder; several monitors are not tested.
+- The screen recorder does not record sound; several monitors are not tested.
 - Windows programs (`.exe`) open with Wine, but many do not work.
 - Secure Boot is not supported.
 - English only.

@@ -390,6 +390,16 @@ impl Horizon {
 
     /// The taskbars stop listing `window` (it went to another desktop);
     /// it is announced again when it comes back.
+    /// The numbers taskbars know `window` by.
+    pub fn handle_ids(&self, window: &Window) -> Vec<u32> {
+        extra(window)
+            .handles
+            .borrow()
+            .iter()
+            .map(|h| h.id().protocol_id())
+            .collect()
+    }
+
     pub fn forget_handles(&self, window: &Window) {
         let extra = extra(window);
         for handle in extra.handles.borrow_mut().drain(..) {

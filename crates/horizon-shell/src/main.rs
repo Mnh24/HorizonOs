@@ -277,6 +277,7 @@ enum Message {
     NextLayout,
     /// A command for the compositor: `show-desktop`, `desktop 2`, ...
     Comp(String),
+    Thumbnails(std::collections::HashMap<u32, iced::widget::image::Handle>),
     /// The watcher read the system state and it differs from before.
     StatusChanged(Status),
     /// Session mode: a surface is ready to be drawn on and take input.
@@ -452,6 +453,10 @@ struct Shell {
     recent: Vec<u32>,
     /// Calculator, file and web results for the Start search.
     search_extras: Vec<App>,
+    /// The screen is being recorded: the taskbar shows a stop button.
+    pub recording: bool,
+    /// Pictures of the open windows for Task View, by window id.
+    pub thumbnails: std::collections::HashMap<u32, iced::widget::image::Handle>,
     /// The chosen card in Task View and Alt+Tab.
     switch_selected: usize,
     /// The text shown by `Panel::Notice`.
@@ -532,6 +537,8 @@ impl Shell {
             windows: Vec::new(),
             recent: Vec::new(),
             search_extras: Vec::new(),
+            recording: false,
+            thumbnails: Default::default(),
             switch_selected: 0,
             notice,
             session: options.session,
@@ -796,6 +803,8 @@ impl Shell {
         self.switch_selected = 0;
         let read = if panel == Panel::Quick {
             self.read_status()
+        } else if matches!(panel, Panel::TaskView | Panel::Switcher) && self.session {
+            background(read_thumbnails).map(Message::Thumbnails)
         } else {
             Task::none()
         };
@@ -1014,9 +1023,11 @@ impl Shell {
             // The compositor switches; the file it writes tells us.
             Message::NextLayout => tell_compositor("next-layout".into()),
             Message::Comp(command) => tell_compositor(command),
+            Message::Thumbnails(thumbnails) => self.thumbnails = thumbnails,
             Message::Tick => {
                 self.keyboard = read_keyboard();
                 self.desktops = read_desktops();
+                self.recording = recording_file().is_some_and(|p| p.exists());
                 self.now = Local::now();
                 self.reload_config_if_changed();
                 self.refresh_desktop();
@@ -1626,6 +1637,47 @@ fn desktops_file() -> Option<PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join("horizon-desktops"))
 }
 
+/// Asks horizon-comp to draw the open windows small, and loads the
+/// pictures. Waits at most two seconds.
+fn read_thumbnails() -> std::collections::HashMap<u32, iced::widget::image::Handle> {
+    use std::io::{BufRead, Write};
+    let mut found = std::collections::HashMap::new();
+    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) else {
+        return found;
+    };
+    let Ok(mut stream) = std::os::unix::net::UnixStream::connect(dir.join("horizon-comp.sock")) else {
+        return found;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    if writeln!(stream, "thumbnails").is_err() {
+        return found;
+    }
+    let mut answer = String::new();
+    let _ = std::io::BufReader::new(&stream).read_line(&mut answer);
+    if !answer.starts_with("ok") {
+        return found;
+    }
+    let Ok(entries) = std::fs::read_dir(dir.join("horizon-thumbs")) else {
+        return found;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let id = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.parse().ok());
+        if let (Some(id), Ok(bytes)) = (id, std::fs::read(&path)) {
+            found.insert(id, iced::widget::image::Handle::from_bytes(bytes));
+        }
+    }
+    found
+}
+
+/// Present while horizon-comp records the screen.
+fn recording_file() -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join("horizon-recording"))
+}
+
 fn read_desktops() -> (usize, Vec<String>) {
     let text = desktops_file()
         .and_then(|path| std::fs::read_to_string(path).ok())
@@ -1665,6 +1717,7 @@ fn watch_changes() -> impl iced::futures::Stream<Item = Message> {
             let desktop = desktop::desktop_dir();
             let keyboard = keyboard_file();
             let desktops = desktops_file();
+            let recording = recording_file();
             let stamp = || {
                 (
                     Local::now().format("%Y-%m-%d %H:%M").to_string(),
@@ -1672,6 +1725,7 @@ fn watch_changes() -> impl iced::futures::Stream<Item = Message> {
                     desktop.as_deref().and_then(modified),
                     keyboard.as_deref().and_then(modified),
                     desktops.as_deref().and_then(modified),
+                    recording.as_deref().is_some_and(|p| p.exists()),
                 )
             };
             let mut last = stamp();

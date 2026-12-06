@@ -36,6 +36,8 @@ pub enum Shortcut {
     Run(&'static str),
     /// Print Screen: save a screenshot in Pictures/Screenshots.
     Screenshot,
+    /// Win+Alt+R: start or stop recording the screen.
+    Record,
     /// Ctrl+Alt+F1 to F12: switch to that text console (on real hardware).
     Console(i32),
     /// Win+L: lock the computer.
@@ -94,6 +96,9 @@ impl Horizon {
                                     let console = (raw - Keysym::XF86_Switch_VT_1.raw() + 1) as i32;
                                     return FilterResult::Intercept(Shortcut::Console(console));
                                 }
+                            }
+                            if modifiers.logo && modifiers.alt && matches!(sym, Keysym::r | Keysym::R) {
+                                return FilterResult::Intercept(Shortcut::Record);
                             }
                             if modifiers.logo && modifiers.ctrl {
                                 let shortcut = match sym {
@@ -424,6 +429,7 @@ impl Horizon {
                     }
                 }
             }
+            Shortcut::Record => self.toggle_recording(),
             Shortcut::Console(number) => {
                 if let Some(switch) = self.switch_console.as_mut() {
                     switch(number);

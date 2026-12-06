@@ -112,6 +112,10 @@ pub struct Horizon {
     /// and the connection to answer once it is saved.
     /// (A screenshot from the Print key has no one to answer.)
     pub screenshots: Vec<(std::path::PathBuf, Option<std::os::unix::net::UnixStream>)>,
+    /// The screen recording going on, if any.
+    pub recorder: Option<crate::recorder::Recorder>,
+    /// Task View asked for window thumbnails: who to answer.
+    pub thumbnail_requests: Vec<std::os::unix::net::UnixStream>,
     /// Switches to a text console; set by the hardware backend.
     pub switch_console: Option<Box<dyn FnMut(i32)>>,
     /// True while the Windows key is held and no other key was pressed, so
@@ -219,6 +223,8 @@ impl Horizon {
             next_window_offset: 0,
             focus_before_layer: None,
             screenshots: Vec::new(),
+            recorder: None,
+            thumbnail_requests: Vec::new(),
             switch_console: None,
             super_alone: false,
             switching: false,

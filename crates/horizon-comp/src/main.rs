@@ -14,8 +14,10 @@ mod hardware;
 mod input;
 mod lock;
 mod prefs;
+mod recorder;
 mod render;
 mod state;
+mod thumbnails;
 mod windows;
 
 use std::process::{Command, Stdio};

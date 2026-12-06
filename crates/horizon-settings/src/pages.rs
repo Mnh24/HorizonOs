@@ -53,6 +53,7 @@ pub struct SecurityInfo {
     firewall: Option<bool>,
     encrypted: Option<bool>,
     history: Vec<UpdateRecord>,
+    apps: Vec<String>,
 }
 
 fn read_security() -> SecurityInfo {
@@ -60,6 +61,7 @@ fn read_security() -> SecurityInfo {
         firewall: security::firewall_on(),
         encrypted: security::disk_encrypted(),
         history: security::update_history(12),
+        apps: security::firewall_apps(),
     }
 }
 
@@ -78,6 +80,9 @@ pub enum Extra {
     EndProgram(Vec<u32>),
     SecurityRead(SecurityInfo),
     SetLockWhenOff(bool),
+    /// Reset desktop settings: ask, then do it.
+    ResetAsk(bool),
+    Reset,
     LockNow,
     DrivesRead(Vec<Drive>),
     PickDrive(Drive),
@@ -108,6 +113,9 @@ pub struct State {
     checking: bool,
     steps: Option<Vec<Step>>,
     saved: Vec<String>,
+    /// "Reset desktop settings" was pressed: asking to be sure.
+    resetting: bool,
+    reset_problem: Option<String>,
 }
 
 impl Settings {
@@ -156,6 +164,24 @@ impl Settings {
                 return self.apply(move || performance::end_program(&pids));
             }
             Extra::SecurityRead(info) => self.extra.security = Some(info),
+            Extra::ResetAsk(asking) => {
+                self.extra.resetting = asking;
+                self.extra.reset_problem = None;
+            }
+            Extra::Reset => {
+                self.extra.resetting = false;
+                let result = horizon_core::config::Config::default_path()
+                    .ok_or_else(|| "no settings folder".to_string())
+                    .and_then(|path| horizon_core::config::Config::reset(&path).map_err(|e| e.to_string()));
+                match result {
+                    // Start again with the settings as they are now, on this page.
+                    Ok(()) => {
+                        let _ = ui::spawn(&["horizon-settings", "backup"]);
+                        return iced::exit();
+                    }
+                    Err(problem) => self.extra.reset_problem = Some(problem),
+                }
+            }
             Extra::SetLockWhenOff(on) => {
                 self.prefs.security.lock_when_screen_off = on;
                 if let Err(problem) = ui::save_config(|c| c.security.lock_when_screen_off = on) {
@@ -504,6 +530,36 @@ impl Settings {
                 ));
             }
         }
+        if info.firewall.is_some() {
+            let mut apps = Column::new().spacing(space::SM);
+            for (id, name, about, _) in security::FIREWALL_APPS {
+                let allowed = info.apps.iter().any(|a| a == id);
+                let mut chosen = info.apps.clone();
+                if allowed {
+                    chosen.retain(|a| a != id);
+                } else {
+                    chosen.push(id.to_string());
+                }
+                apps = apps.push(
+                    row![
+                        column![text(name).size(type_size::BODY), ui::note(p, about),]
+                            .spacing(2.0)
+                            .width(iced::Fill),
+                        toggler(allowed)
+                            .on_toggle(move |_| Message::Ask(AdminChange::FirewallApps(chosen.clone())))
+                            .size(20.0),
+                    ]
+                    .spacing(space::MD)
+                    .align_y(iced::Alignment::Center),
+                );
+            }
+            apps = apps.push(ui::note(
+                p,
+                "Only let an app through when you use it. Apps on this computer can always reach the \
+                 internet; this is about other computers reaching this one.",
+            ));
+            page = page.push(block(p, "Allow apps through the firewall", apps.into()));
+        }
         page = page.push(card(
             p,
             "Lock when the screen turns off",
@@ -665,6 +721,35 @@ impl Settings {
             "This backs up your files, not HorizonOS itself. If HorizonOS stops working, install it again \
              from the USB stick and restore your files from here.",
         ));
+
+        let mut recovery = Column::new().spacing(space::SM);
+        recovery = recovery.push(ui::note(
+            p,
+            "If the desktop looks or behaves oddly after changing many settings: puts the look, taskbar, \
+             mouse, power and clock settings back as after installing. Your files, apps, Wi-Fi, keyboard \
+             languages and backup drive are kept.",
+        ));
+        if state.resetting {
+            recovery = recovery.push(
+                row![
+                    ui::note(p, "Reset desktop settings now?"),
+                    ui::primary(p, "Reset", Some(Message::Extra(Extra::Reset))),
+                    ui::secondary(p, "Cancel", Some(Message::Extra(Extra::ResetAsk(false)))),
+                ]
+                .spacing(space::SM)
+                .align_y(Alignment::Center),
+            );
+        } else {
+            recovery = recovery.push(ui::secondary(
+                p,
+                "Reset desktop settings",
+                Some(Message::Extra(Extra::ResetAsk(true))),
+            ));
+        }
+        if let Some(problem) = &state.reset_problem {
+            recovery = recovery.push(ui::problem(p, problem.as_str()));
+        }
+        page = page.push(block(p, "Recovery", recovery.into()));
         page.into()
     }
 

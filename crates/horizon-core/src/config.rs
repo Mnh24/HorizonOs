@@ -334,6 +334,27 @@ impl Config {
         }
     }
 
+    /// Puts every setting back as after installing, except the keyboard
+    /// languages, the welcome window (already seen) and the backup drive,
+    /// which the user chose once and would have to find again. The old file
+    /// is kept next to it as `config.toml.before-reset`.
+    pub fn reset(path: &Path) -> Result<(), Error> {
+        let old = Self::load(path).unwrap_or_default();
+        if path.exists() {
+            fs::copy(path, path.with_extension("toml.before-reset")).map_err(Error::Io)?;
+        }
+        Self::reset_from(&old).save(path)
+    }
+
+    fn reset_from(old: &Self) -> Self {
+        Self {
+            keyboard: old.keyboard.clone(),
+            welcome: old.welcome.clone(),
+            backup: old.backup.clone(),
+            ..Self::default()
+        }
+    }
+
     /// Writes the config. The old file is replaced in one step.
     pub fn save(&self, path: &Path) -> Result<(), Error> {
         let text = toml::to_string_pretty(self).map_err(Error::Serialize)?;
@@ -343,6 +364,20 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reset_keeps_keyboard_and_backup() {
+        let mut old = Config::default();
+        old.appearance.glass = !old.appearance.glass;
+        old.backup.drive = Some("MY USB".into());
+        old.keyboard = Keyboard {
+            layouts: vec!["us".into(), "ara".into()],
+        };
+        let reset = Config::reset_from(&old);
+        assert_eq!(reset.appearance, Config::default().appearance);
+        assert_eq!(reset.backup.drive.as_deref(), Some("MY USB"));
+        assert_eq!(reset.keyboard, old.keyboard);
+    }
+
     use super::*;
     use std::env;
 
